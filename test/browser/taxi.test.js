@@ -109,7 +109,7 @@ test('the board switch works from the keyboard, and Enter still starts another s
   assert.deepEqual(await pressed(), ['Coins'])
   await button('Coins').focus()
   for (const [key, name, id] of [['Enter', 'Fastest ride', 'time'], ['Space', 'Coins', 'coins']]) {
-    await page.keyboard.press(id === 'time' ? 'Tab' : 'Shift+Tab')
+    await page.keyboard.press(id === 'time' ? 'Alt+Tab' : 'Alt+Shift+Tab') // Safari's Tab skips buttons without Alt
     await page.keyboard.press(key)
     assert.deepEqual([await mode(), await pressed(), await board.getAttribute('board')], ['won', [name], id])
   }

@@ -4,7 +4,7 @@ import { periodKeys } from '../../service/src/rules.js'
 
 // Notes what can be seen of the panel, and where, on every frame. parts: name → selector.
 export const film = (page, parts) => page.evaluate((parts) => {
-  const inside = (name, part) => document.querySelector(name).shadowRoot.querySelector(part)
+  const inside = (name, part) => document.querySelector(name)?.shadowRoot.querySelector(part) // some panels are built when they open
   const find = {
     ...Object.fromEntries(Object.entries(parts).map(([name, selector]) => [name, () => document.querySelector(selector)])),
     entry: () => inside('score-entry', '.box'),
@@ -13,10 +13,11 @@ export const film = (page, parts) => page.evaluate((parts) => {
   const names = Object.keys(find)
   const place = (element) => (element ? Object.values(element.getBoundingClientRect().toJSON()).map((side) => Math.round(side)).join() : 'missing')
   const rows = () => {
-    const [table, ghost] = [inside('score-board', 'tbody').parentElement, inside('score-board', '.ghost')]
+    const [table, ghost] = [inside('score-board', 'table'), inside('score-board', '.ghost')]
+    if (!table) return ''
     return `${table.tBodies[0].innerText} at ${getComputedStyle(table).opacity}${ghost ? ` over ${ghost.innerText}` : ''}`
   }
-  const said = (element) => (element.checkVisibility() ? `${element.innerText.trim()} at ${getComputedStyle(element).opacity}` : '')
+  const said = (element) => (element?.checkVisibility() ? `${element.innerText.trim()} at ${getComputedStyle(element).opacity}` : '')
   window.frames = []
   const frame = () => {
     const seen = names.filter((name) => find[name]()?.checkVisibility({ visibilityProperty: true }))
