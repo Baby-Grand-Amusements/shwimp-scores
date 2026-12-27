@@ -31,7 +31,7 @@ test('ids that are not 32 hex characters are refused by name', () => {
 })
 
 // Records the commands instead of running them. fails: text of the command that should fail.
-function recorder({ database = true, fails } = {}) {
+function recorder({ database = true, fails, source = { merged: true, clean: true } } = {}) {
   const ran = []
   let exists = database
   return {
@@ -48,6 +48,7 @@ function recorder({ database = true, fails } = {}) {
         ran.push('migrate')
       },
       hasDatabase: () => exists,
+      source: () => source,
       smoke: async () => { ran.push('smoke') }
     }
   }
@@ -75,6 +76,18 @@ test('deploy stops at the first failure', async () => {
     await assert.rejects(operate('deploy', tools))
     assert.equal(ran.length, last, fails)
   }
+})
+
+test('only committed code from main goes live, because its tests and build run beside the secrets', async () => {
+  for (const source of [{ merged: false, clean: true }, { merged: true, clean: false }])
+    for (const action of ['deploy', 'apply', 'migrate']) {
+      const { ran, tools } = recorder({ source })
+      await assert.rejects(operate(action, tools), /main/)
+      assert.deepEqual(ran, [])
+    }
+  const { ran, tools } = recorder({ source: { merged: false, clean: false } })
+  await operate('plan', tools) // only looks
+  assert.ok(ran.length > 0)
 })
 
 test('OpenTofu’s own approval prompt is never switched off', async () => {

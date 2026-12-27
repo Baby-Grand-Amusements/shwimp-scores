@@ -109,6 +109,15 @@ test('odd arguments are not thrown back at the game', async () => {
   assert.equal(scores.format('nope', 5), '5')
 })
 
+test('a game without boards here never bothers the service', async () => {
+  const { server, page } = await setup()
+  const scores = await page({ game: 'someone-elses-game' })
+  assert.equal((await scores.start().finish({ score: 500 })).status, 'local')
+  assert.deepEqual(await scores.board('score'), { rows: [], me: null, offline: true })
+  assert.deepEqual(await scores.setHandle('Ann'), { ok: false, reason: 'offline' })
+  assert.deepEqual(server.requests, [])
+})
+
 test('finishing a run twice sends it once', async () => {
   const { server, scores } = await setup()
   await scores.setHandle('Ann')

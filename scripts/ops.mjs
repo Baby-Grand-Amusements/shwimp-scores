@@ -14,7 +14,7 @@ const FALLBACK =
   'Before any game goes live, count recent runs in D1 instead (design, "Infrastructure").'
 
 // The steps of each action. The tools are passed in so that tests can record them.
-export async function operate(action, { run, migrate, hasDatabase, smoke }) {
+export async function operate(action, { run, migrate, hasDatabase, smoke, source }) {
   const tofu = (...args) => run('tofu', ['-chdir=infra', ...args])
   // OpenTofu reads the built Worker even to make a plan.
   const prepare = () => {
@@ -41,6 +41,11 @@ export async function operate(action, { run, migrate, hasDatabase, smoke }) {
       tofu('apply')
       await smoke()
     }
+  }
+  // The tests and the build run next to the token and the state, so never run someone else's.
+  if (['apply', 'migrate', 'deploy'].includes(action)) {
+    const { merged, clean } = source()
+    if (!merged || !clean) throw new Error('Only committed code that is on main can go live. Merge it first.')
   }
   await actions[action]()
 }
@@ -144,6 +149,13 @@ function realTools() {
         return Boolean(databaseId(env))
       } catch {
         return false
+      }
+    },
+    source() {
+      const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+      return {
+        merged: git('merge-base', '--is-ancestor', 'HEAD', 'main').status === 0,
+        clean: git('status', '--porcelain').stdout === ''
       }
     },
     async smoke() {

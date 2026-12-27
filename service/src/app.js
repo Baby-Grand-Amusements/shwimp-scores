@@ -194,8 +194,11 @@ export function createApp({ now = Date.now } = {}) {
     if (typeof fresh !== 'boolean') refuse('bad_request')
     const cleaned = cleanHandle(text)
     if (!cleaned.ok) refuse('handle_refused')
+    // Any website can put a page in a frame that sends "null", and could then try names from the boards
+    // on its visitors. So offline copies always start a new player.
+    const offline = request.headers.get('Origin') === 'null'
     const { id, handle, tag, joined } = await createStore(env.DB).setHandle({
-      keyHash, handle: cleaned.handle, fold: cleaned.fold, conn, fresh, now: now()
+      keyHash, handle: cleaned.handle, fold: cleaned.fold, conn, fresh: fresh || offline, now: now()
     })
     return reply(200, { id, handle, tag, joined })
   }

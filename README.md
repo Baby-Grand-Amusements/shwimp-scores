@@ -1,8 +1,12 @@
 # shwimp-scores
 
-Shared public scoreboards for the games: a small browser library, two restylable components, and a Cloudflare service.
+Shared public scoreboards for small browser games: a browser library, two restylable components, and a Cloudflare service. Players choose a name if they want one. There are no accounts.
 
-**Status: the service has been live at `https://scores.shwimp.dev` since 2026-12-27.** Midnight Zoomies, Snow Taxi, Pulse Drive, Midnight Bakery and Moving Company use it on their live pages. The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
+**Status: the service has been live at `https://scores.shwimp.dev` since 2026-12-27.** Midnight Zoomies, Snow Taxi, Pulse Drive, Midnight Bakery and Moving Company use it on their live pages.
+
+**It isn't on npm yet, and it only knows the games in this repository.** The live service refuses every other site. To use it for your own games today, see [Run your own](#run-your-own).
+
+The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
 
 ## Try it
 
@@ -55,6 +59,19 @@ If a game's scoring changes, raise the board's `season` to start it afresh.
 
 `finish` always resolves, to `posted`, `needs-handle`, `local` or `refused`. Nothing in the library throws because of the network. Games that draw their own board on a canvas can use `scores.watch(board, { period }, draw)`, `scores.best(board)` and `scores.format(board, value)`.
 
+## Run your own
+
+You need a Cloudflare account and a domain on it. The free plan is enough for small games. In your copy, change:
+
+| What | Where |
+|---|---|
+| Your boards | `boards/` |
+| The sites your games are on | `ORIGINS` in `service/src/app.js` |
+| The service's address | `url` in `sdk/src/client.js`, `hostname` in `infra/main.tf`, and `LIVE`, `BOARD` and `ORIGIN` in `scripts/ops.mjs` |
+| Names nobody may take, such as yours | `OFFICIAL` in `service/src/handle.js` |
+
+Then follow [infra/README.md](infra/README.md) to deploy it.
+
 ## Style it
 
 Set CSS variables on `score-board` and `score-entry`:
@@ -73,6 +90,10 @@ A board keeps the height of its `rows` from the start, so nothing around it move
 For anything else, use `::part()` with `title`, `tabs`, `tab`, `row`, `me`, `rank`, `name`, `value`, `message`, `form`, `input`, `button` or `link`. The demo page has three themes to copy from.
 
 Typing, clicking and tapping inside the components don't reach a game that listens on `window` or `document` in the usual way, so entering a name can't restart it. Two things still get through: listeners added with `capture: true`, and the end of a tap (`pointerup`, `mouseup`, `touchend`). Check that the game doesn't restart on those.
+
+## Fair play
+
+Scores are worked out in the player's browser, so a determined person can fake one. The service makes that tedious: each run needs a signed ticket that works once, a score has to fit the time played and the board's limits, and requests are limited for each player and network. What still gets through is taken down by hand.
 
 ## Moderate
 
@@ -108,4 +129,10 @@ Each best remembers the last ten it replaced, so several fake scores can be hidd
 | A keyed hash of network, browser family and operating system | 30 days |
 | A hash of the browser's random key | Until they choose "Remove my scores" |
 
-Network addresses are never stored or logged, and neither are the keys themselves. The browser keeps the key, up to five players, local bests and any runs waiting to be sent.
+The service never stores or logs network addresses or the keys themselves. Cloudflare, which hosts it, handles the addresses to deliver each request. Its database backups can hold removed data for up to 30 days. The browser keeps the key, up to five players, local bests and any runs waiting to be sent.
+
+A new browser that picks a name already used on the same network, browser and system in the last 30 days becomes that player again. That keeps someone who cleared their browser from appearing twice. It also means that a person on the same school or home network can post under a name they saw on a board, though they can't rename or remove the player.
+
+## Security
+
+Please report problems privately, as described in [SECURITY.md](SECURITY.md).

@@ -343,6 +343,14 @@ test('clearing browser data and typing the same handle rejoins the player, unles
   assert.notEqual(sibling.id, first.id)
 })
 
+test('a page without an address can’t rejoin a player, because any website can make one', async (t) => {
+  const { name } = await setup(t)
+  const first = (await name(1, 'Ann')).body
+  const other = (await name(2, 'Ann', { origin: 'null' })).body
+  assert.equal(other.joined, false)
+  assert.notEqual(other.id, first.id)
+})
+
 test('forget me removes the player from the board', async (t) => {
   const { name, play, call, advance } = await setup(t)
   await name(1, 'Ann')

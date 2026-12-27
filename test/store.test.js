@@ -241,6 +241,44 @@ test('a connection last seen 31 days ago does not join', async () => {
   assert.notEqual((await join('b', 'Ann', { conn: 'home', now: NOON + 31 * DAY })).id, old.id)
 })
 
+test('a new player costs few rows, however many came before them', async () => {
+  const { db, join } = await setup()
+  const many = 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500)'
+  await db.batch([
+    db.prepare(`${many} INSERT INTO people (id, handle, fold, owner_key, conn, created_at) SELECT 'p' || i, 'P', 'p' || i, 'k' || i, 'home', ?1 FROM n`).bind(NOON),
+    db.prepare(`${many} INSERT INTO connections (conn, person_id, seen_at) SELECT 'home', 'p' || i, ?1 FROM n`).bind(NOON),
+    // A popular name, used elsewhere.
+    db.prepare(`${many} INSERT INTO people (id, handle, fold, owner_key, conn, created_at) SELECT 'c' || i, 'Cat', 'cat', 'd' || i, 'x' || i, ?1 FROM n`).bind(NOON)
+  ])
+  let read = 0
+  const count = ({ meta }) => { read += meta.rows_read }
+  const watched = (statement) => ({
+    statement,
+    bind: (...values) => watched(statement.bind(...values)),
+    first: async () => {
+      const result = await statement.all()
+      count(result)
+      return result.results[0] ?? null
+    }
+  })
+  const store = createStore({
+    prepare: (text) => watched(db.prepare(text)),
+    batch: async (list) => {
+      const results = await db.batch(list.map(({ statement }) => statement))
+      results.forEach(count)
+      return results
+    }
+  })
+  for (const [keyHash, fold] of [['a', 'ann'], ['b', 'cat']]) {
+    read = 0
+    await store.setHandle({ keyHash, handle: fold, fold, conn: 'home', fresh: false, now: NOON })
+    assert.ok(read < 500, `${fold}: ${read} rows read`)
+  }
+  const [flags] = (await db.prepare("SELECT sum(flagged) AS n FROM people WHERE owner_key IN ('a', 'b')").all()).results
+  assert.equal(flags.n, 2) // far more than eight that day
+  assert.equal((await join('e', 'P7', { conn: 'home' })).id, 'p7')
+})
+
 test('fresh: true never joins', async () => {
   const { join } = await setup()
   const old = await join('a', 'Ann', { conn: 'home' })
