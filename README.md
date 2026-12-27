@@ -2,16 +2,96 @@
 
 Shared public scoreboards for the games: a small browser library, two restylable components, and a Cloudflare service.
 
-**Status: designed and planned, not built.** No code exists yet.
+**Status: built and tested on one computer, not deployed.** No game uses it yet. The first deploy comes next, then Midnight Zoomies and Snow Taxi (tasks 9 and 10 of the [build plan](docs/superpowers/plans/2026-12-27-scoreboards.md)). The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
 
-- [Design](docs/superpowers/specs/2026-12-27-scoreboards-design.md), approved 2026-12-27
-- [Build plan](docs/superpowers/plans/2026-12-27-scoreboards.md), 10 tasks, not started
+## Try it
 
-## Picking this up
+Needs Node.js 22.19 or newer.
 
-1. Read the design, then the plan.
-2. Build tasks 1–8 in this repository. They need Node.js 22.19 or newer. Task 8 also needs OpenTofu 1.8 or newer.
-3. Tasks 9 and 10 change `midnight-zoomies` and `shwimps-snow-taxi`, each on a `scoreboards` branch in its own clone. `shwimp.dev` is a useful reference for the Cloudflare setup.
-4. Run the first deploy before merging either game branch. It also confirms that Cloudflare's rate limiter works on the free plan, which their docs don't state.
+```bash
+npm ci --ignore-scripts
+npm run dev
+```
 
-OpenTofu state will hold the signing secret. Keep it on your computer, back it up privately and never commit it.
+Open <http://127.0.0.1:8788>. The page posts to a service on port 8787 with its own local database.
+
+```bash
+npm test              # rules, storage, service, library, commands
+npm run test:browser  # the components in a real browser
+npm run build         # dist/
+```
+
+The browser tests use Playwright's Chromium if it is installed (`npx playwright install chromium`), and otherwise the Chrome on your computer.
+
+## Add a board to a game
+
+1. Add the game's file to `boards/` and list it in `boards/index.js`. Read the game's scoring rules first and leave plenty of room in `max` and `minSeconds`. A refused real score is worse than an accepted fake one.
+2. Run `npm run deploy`, so that the service knows the board before the game does.
+3. Run `npm run build`. Copy `dist/shwimp-scores.js` and `LICENSE` into the game, and load the script before the game's own.
+4. Start a run when play begins, and finish it when it ends:
+
+   ```js
+   const scores = ShwimpScores.create({ game: 'midnight-zoomies' })
+   let run = scores.start()                    // when play begins, not when it resumes
+   await run.finish({ 'cart-attack': 18450 })  // whole numbers; times in milliseconds
+   ```
+
+5. Put the components on the results screen:
+
+   ```html
+   <score-entry game="midnight-zoomies"></score-entry>
+   <score-board game="midnight-zoomies" board="cart-attack" rows="5"></score-board>
+   ```
+
+If a game's scoring changes, raise the board's `season` to start it afresh.
+
+`finish` always resolves, to `posted`, `needs-handle`, `local` or `refused`. Nothing in the library throws because of the network. Games that draw their own board on a canvas can use `scores.watch(board, { period }, draw)`, `scores.best(board)` and `scores.format(board, value)`.
+
+## Style it
+
+Set CSS variables on `score-board` and `score-entry`:
+
+| Variable | Default |
+|---|---|
+| `--score-font` | the system font |
+| `--score-size` | `16px` |
+| `--score-text`, `--score-muted` | near-black, gray |
+| `--score-surface`, `--score-line` | white, light gray |
+| `--score-accent`, `--score-on-accent` | blue, white |
+| `--score-radius`, `--score-gap` | `8px`, `12px` |
+
+For anything else, use `::part()` with `title`, `tabs`, `tab`, `row`, `me`, `rank`, `name`, `value`, `message`, `form`, `input`, `button` or `link`. The demo page has three themes to copy from.
+
+Keys and taps inside the components never reach the game, so typing a handle can't restart it.
+
+## Moderate
+
+These use the live database and need `.env`, OpenTofu and the state file (see [infra/README.md](infra/README.md)). Add `--local` for the one behind `npm run dev`.
+
+```bash
+npm run mod -- recent
+```
+
+| Command | Effect |
+|---|---|
+| `recent`, `flagged` | The last 30 runs, from everyone or from flagged players |
+| `hide <run id>` | Takes one run off every board |
+| `rename <player id> <handle>` | Gives a player another handle |
+| `block <player id>`, `unblock <player id>` | Hides or restores a player and everything they post |
+
+Anything that changes data shows what it will affect and asks first. Boards catch up within a minute.
+
+Hiding a run doesn't bring back the player's previous best. Their next score takes its place, even a lower one.
+
+## What is stored
+
+| Data | Kept for |
+|---|---|
+| Handle, and each player's all-time bests | Until they choose "Remove my scores" |
+| Daily bests | 14 days |
+| Weekly bests | 8 weeks |
+| Runs, so that a ticket works once | 7 days |
+| A keyed hash of network, browser family and operating system | 30 days |
+| A hash of the browser's random key | Until they choose "Remove my scores" |
+
+Network addresses are never stored or logged, and neither are the keys themselves. The browser keeps the key, up to five players, local bests and any runs waiting to be sent.

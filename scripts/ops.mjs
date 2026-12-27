@@ -1,0 +1,151 @@
+// Deploys and checks the live service. Run by the owner, on the computer that holds the OpenTofu state.
+import { spawnSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
+import { cloudEnv, databaseId, loadSettings, root, wrangler, writeRemoteConfig } from './cloud.mjs'
+
+const USAGE = `Usage: node scripts/ops.mjs <plan | apply | migrate | deploy | smoke>`
+
+const LIVE = 'https://scores.shwimp.dev'
+const BOARD = '/v1/boards/midnight-zoomies/classic'
+const ORIGIN = 'https://dills122.github.io'
+
+const FALLBACK =
+  'Every request got through, so the rate limiter is not working on this plan. ' +
+  'Before any game goes live, count recent runs in D1 instead (design, "Infrastructure").'
+
+// The steps of each action. The tools are passed in so that tests can record them.
+export async function operate(action, { run, migrate, hasDatabase, smoke }) {
+  const tofu = (...args) => run('tofu', ['-chdir=infra', ...args])
+  // OpenTofu reads the built Worker even to make a plan.
+  const prepare = () => {
+    run('npm', ['run', 'build'])
+    tofu('init')
+  }
+  const actions = {
+    plan() {
+      prepare()
+      tofu('plan')
+    },
+    apply() {
+      prepare()
+      tofu('apply')
+    },
+    migrate,
+    smoke,
+    async deploy() {
+      run('npm', ['test'])
+      prepare()
+      // The first time, the tables have to exist before the Worker does.
+      if (!hasDatabase()) tofu('apply', '-target=cloudflare_d1_database.scores')
+      migrate()
+      tofu('apply')
+      await smoke()
+    }
+  }
+  await actions[action]()
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Checks a running service from the outside. workersDev: its workers.dev address, if the account has one.
+export async function smoke({ url = LIVE, workersDev, patience = 180_000 }) {
+  const get = (address, origin = ORIGIN) => fetch(address + BOARD, { headers: { origin }, signal: AbortSignal.timeout(10_000) })
+  const attempt = async (check) => {
+    try {
+      return await check()
+    } catch {
+      return false
+    }
+  }
+  const loads = async () => {
+    const response = await get(url)
+    return response.status === 200 && Array.isArray((await response.json()).rows)
+  }
+
+  // A new address can take a few minutes to get its certificate.
+  const until = Date.now() + patience
+  let loaded = await attempt(loads)
+  while (!loaded && Date.now() < until) {
+    await sleep(5_000)
+    loaded = await attempt(loads)
+  }
+
+  const refused = await attempt(async () => (await get(url, 'https://example.com')).status === 403)
+  const answers = workersDev && (await attempt(async () => (await get(workersDev)).ok))
+
+  // Well past the limit of 60, because the limiter is approximate and counts per location.
+  const start = () =>
+    attempt(async () => {
+      const response = await fetch(`${url}/v1/runs`, {
+        method: 'POST',
+        headers: { origin: ORIGIN, 'content-type': 'application/json' },
+        body: '{"game":"midnight-zoomies"}',
+        signal: AbortSignal.timeout(10_000)
+      })
+      await response.arrayBuffer()
+      return response.status
+    })
+  const statuses = []
+  for (let i = 0; i < 6; i++) statuses.push(...(await Promise.all(Array.from({ length: 25 }, start))))
+  const slowed = statuses.includes(429)
+
+  return [
+    { name: 'a board loads', ok: loaded, detail: `${url}${BOARD}` },
+    { name: 'other websites are refused', ok: refused, detail: 'a request from https://example.com' },
+    { name: 'workers.dev is off', ok: !answers, detail: workersDev ?? 'this account has no workers.dev address' },
+    {
+      name: 'the rate limiter works',
+      ok: slowed,
+      detail: slowed || !statuses.includes(201) ? '150 quick requests' : FALLBACK
+    }
+  ]
+}
+
+async function workersDevAddress({ token, accountId }) {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/subdomain`, {
+    headers: { authorization: `Bearer ${token}` }
+  })
+  const subdomain = (await response.json()).result?.subdomain
+  return subdomain ? `https://shwimp-scores.${subdomain}.workers.dev` : null
+}
+
+function realTools() {
+  const settings = loadSettings()
+  const env = cloudEnv(settings)
+  const check = (command, { status, error }) => {
+    if (error?.code === 'ENOENT') throw new Error(`${command} isn't installed.`)
+    if (status !== 0) throw new Error(`${command} stopped. Nothing after it was run.`)
+  }
+  return {
+    // Only OpenTofu and Wrangler are given the Cloudflare token.
+    run: (command, args) =>
+      check(command, spawnSync(command, args, { cwd: root, stdio: 'inherit', env: command === 'tofu' ? env : process.env })),
+    migrate: () =>
+      check('wrangler', wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '--config', writeRemoteConfig(databaseId(env))], { stdio: 'inherit', env })),
+    hasDatabase() {
+      try {
+        return Boolean(databaseId(env))
+      } catch {
+        return false
+      }
+    },
+    async smoke() {
+      console.log('\nChecking the live service. A new address can take a few minutes.')
+      const results = await smoke({ workersDev: await workersDevAddress(settings) })
+      for (const { name, ok, detail } of results) console.log(`${ok ? '✔' : '✖'} ${name} (${detail})`)
+      if (results.some(({ ok }) => !ok)) throw new Error('The live service is not ready for the games yet.')
+      console.log('All good. Your own connection is slowed down for a minute after this check.')
+    }
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const action = process.argv[2]
+  try {
+    if (!['plan', 'apply', 'migrate', 'deploy', 'smoke'].includes(action)) throw new Error(USAGE)
+    await operate(action, realTools())
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
+}

@@ -15,9 +15,9 @@ async function script() {
 
 // Runs the service in workerd with its own empty database.
 // now: a fixed start time. Without it the real clock is used. advance() moves either one.
-export async function startService({ now, dev = true, migrated = true, secret = 'test-secret' } = {}) {
+export async function startService({ now, dev = true, migrated = true, limits = true, secret = 'test-secret' } = {}) {
   const logs = []
-  const limiter = (limit, namespace) => ({ type: 'rate-limit', namespace, simple: { limit, period: 60 } })
+  const limiter = (limit, namespace) => ({ type: 'rate-limit', namespace, simple: { limit: limits ? limit : 1_000_000, period: 60 } })
   const text = (value) => ({ type: 'text', value })
   const miniflare = new Miniflare({
     ...workerOptions({

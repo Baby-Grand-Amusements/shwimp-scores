@@ -1,0 +1,64 @@
+# Deploying
+
+Run everything from the repository root, on your own computer. The OpenTofu state is created there on the first deploy, and losing it means importing every resource by hand.
+
+You need Node.js 22.19 or newer and OpenTofu 1.8 or newer.
+
+## The token
+
+Create a Cloudflare API token with these permissions, and nothing more:
+
+| Scope | Permission |
+|---|---|
+| Account | Workers Scripts: Edit |
+| Account | D1: Edit |
+| Zone, `shwimp.dev` only | Workers Routes: Edit |
+| Zone, `shwimp.dev` only | DNS: Edit |
+
+Copy `.env.example` to `.env` and fill in the token, the account ID and the zone ID. Git ignores `.env`.
+
+## First deploy
+
+1. Check that `scores.shwimp.dev` has no DNS record yet. Cloudflare refuses the address if it already has a CNAME.
+2. Run the deploy:
+
+   ```bash
+   npm run deploy
+   ```
+
+   It runs the tests, builds, creates the database, creates the tables, then creates everything else and checks the result. OpenTofu asks twice before changing anything. Read each plan, then type `yes`.
+3. Read the checks at the end. All four should pass. If **the rate limiter works** fails, the limiter isn't available on this plan. Don't connect a game until recent runs are counted in the database instead.
+4. Commit `infra/.terraform.lock.hcl`, which pins the provider versions.
+5. Back up the state (below).
+
+Later deploys use the same command. `npm run plan` shows what would change without changing it. `npm run smoke` repeats the checks. It slows your own connection down for a minute.
+
+## The state file
+
+`infra/terraform.tfstate` holds the secret that signs runs. Keep a private backup, such as an attachment in a password manager, and never commit it. Git ignores it.
+
+If the secret leaks, replace it:
+
+1. In `infra/main.tf`, remove `prevent_destroy` from `random_password.signing`.
+2. Run `tofu -chdir=infra taint random_password.signing`, then `npm run apply`.
+3. Put `prevent_destroy` back.
+
+Runs in progress at that moment stay on the players' devices, and returning players aren't recognized by their connection until they post again. Boards and handles are unaffected.
+
+## Roll back
+
+Check out the last good commit and run `npm run apply`, which uploads that version of the Worker. Migrations only ever add to the database, so an older Worker still runs against it.
+
+To undo damage to the data, use D1's Time Travel in the Cloudflare dashboard or through Wrangler. It replaces the whole database with an earlier copy.
+
+## If someone floods it
+
+The free plan's 100,000 daily requests are shared with `shwimp.dev`. Requests the Worker refuses still count. If the limit is reached, games fall back to local bests and Shwimp Rewind shows its "asleep" message until midnight UTC.
+
+To stop a flood before it counts, widen the zone's one rate-limit rule. It lives in the `shwimp.dev` repository, in `infra/ratelimit.tf`:
+
+```hcl
+expression = "(http.request.uri.path eq \"/api/shwimp\") or (http.host eq \"scores.shwimp.dev\")"
+```
+
+Apply it from that repository. After that, the options are the paid plan or a separate account.

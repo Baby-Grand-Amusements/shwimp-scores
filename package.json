@@ -18,7 +18,12 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
     "mod": "node scripts/mod.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "plan": "node scripts/ops.mjs plan",
+    "apply": "node scripts/ops.mjs apply",
+    "migrate": "node scripts/ops.mjs migrate",
+    "deploy": "node scripts/ops.mjs deploy",
+    "smoke": "node scripts/ops.mjs smoke"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
