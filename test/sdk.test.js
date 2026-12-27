@@ -377,6 +377,14 @@ test('forgetMe removes the key and that player’s waiting runs, and keeps local
   assert.equal(scores.best('points'), 500)
 })
 
+test('forgetMe says when it only unlinked a browser that had joined an existing player', async () => {
+  const { server, scores } = await setup()
+  server.override = ({ line }) =>
+    line.startsWith('PUT') ? { status: 200, body: { id: 'a'.repeat(16), handle: 'Ann', tag: 'AAA', joined: true } } : undefined
+  await scores.setHandle('Ann')
+  assert.deepEqual(await scores.forgetMe(), { ok: true, detached: true })
+})
+
 test('forgetMe changes nothing when the server can’t be reached', async () => {
   const { server, scores } = await setup()
   await scores.setHandle('Ann')
@@ -572,6 +580,20 @@ test('watch reads the player’s own row when it opens and after they post, not 
   await play(scores)
   await settle()
   assert.deepEqual([own(), polls()], [2, before + 1])
+})
+
+test('a score posted while the board is still loading is not missed', async (t) => {
+  const { server, scores, drawn } = await watching(t)
+  let answer
+  server.override = ({ line }) => (line.includes('/me?') ? new Promise((resolve) => { answer = resolve }) : undefined)
+  await scores.setHandle('Ann')
+  await settle() // the board is now waiting for Ann's row, which is still empty
+  const early = answer
+  server.override = null
+  await play(scores)
+  early({ status: 200, body: { rank: null } })
+  await settle()
+  assert.deepEqual(drawn.at(-1).me, { rank: 4, value: 70 })
 })
 
 test('a mistake in one callback does not stop the others', async (t) => {
