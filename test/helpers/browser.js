@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { startService } from './service.js'
 
 export { serveDemo } from '../../scripts/demo-server.mjs'
@@ -8,7 +8,10 @@ export { serveDemo } from '../../scripts/demo-server.mjs'
 const SERVICE = /^http:\/\/127\.0\.0\.1:8787\//
 
 // Playwright's own Chromium if it is installed, otherwise the Chrome on this computer.
+// BROWSER=webkit plays in Safari's engine instead, and BROWSER=firefox in Firefox's. BROWSER_PATH: another copy of it.
 export function launch() {
+  const other = { firefox, webkit }[process.env.BROWSER]
+  if (other) return other.launch({ executablePath: process.env.BROWSER_PATH || undefined })
   const executablePath = [process.env.CHROMIUM_PATH, '/opt/pw-browsers/chromium', chromium.executablePath()].find(
     (path) => path && existsSync(path)
   )

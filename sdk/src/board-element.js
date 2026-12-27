@@ -163,9 +163,9 @@ export const boardElement = (create) =>
       this.#makeRoom(lines)
       this.#message.classList.remove('soon')
       this.#say(...message)
-      const leaving = fade(old, 1, 0)
-      if (!leaving) return
       this.#rows.append(old)
+      const leaving = fade(old, 1, 0)
+      if (!leaving) return old.remove()
       leaving.onfinish = leaving.oncancel = () => old.remove()
       fade(this.#table)
       fade(this.#message)

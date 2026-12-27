@@ -16,10 +16,13 @@ export function h(name, props = {}, ...children) {
   return element
 }
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+// Changes are made at once for people who prefer that, and while a game keeps the scores unseen until its
+// results panel opens. Otherwise the panel would open in the middle of one.
+const still = (element) =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches || getComputedStyle(element).visibility === 'hidden'
 
 export function fade(element, from = 0, to = 1) {
-  return still() ? null : element.animate({ opacity: [from, to] }, { duration: 140, easing: 'ease-out' })
+  return still(element) ? null : element.animate({ opacity: [from, to] }, { duration: 140, easing: 'ease-out' })
 }
 
 // Makes a change, then lets the box grow or shrink to its new height instead of jumping there.
@@ -28,7 +31,7 @@ export function glide(box, change) {
   box.getAnimations().forEach((animation) => animation.cancel())
   change()
   const { height: after } = getComputedStyle(box)
-  if (before === after || after === 'auto' || before === 'auto' || still()) return
+  if (before === after || after === 'auto' || before === 'auto' || still(box)) return
   box.animate({ height: [before, after], overflow: ['clip', 'clip'] }, { duration: 180, easing: 'ease-out' })
 }
 

@@ -170,7 +170,10 @@ test('the whole panel appears at once with the scores in it, even on a slow conn
   await film(page, PARTS)
   await shift(50)
   await page.waitForTimeout(600)
-  assert.deepEqual(await filmed(page, 'seen'), ['nothing', EVERYTHING])
+  const looks = await filmed(page, 'seen', 'places', 'rows', 'said')
+  assert.equal(looks.length, 2, looks.join('\n')) // nothing, then all of it
+  assert.match(looks[0], /^nothing/)
+  assert.match(looks[1], new RegExp(`^${EVERYTHING} .*No scores yet`, 's'))
   await name('Ann')
   await has(entry, "You're #1 today.")
   await button('Play again').click()

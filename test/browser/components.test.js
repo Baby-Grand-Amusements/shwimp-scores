@@ -753,12 +753,20 @@ test('a game can keep the components unseen with visibility while their scores l
     ['score-entry', 'score-board'].flatMap((name) => [...document.querySelector(name).shadowRoot.querySelectorAll('*')])
       .filter((part) => part.checkVisibility({ visibilityProperty: true })).length)
   assert.ok(await seen() > 0)
+  await page.waitForTimeout(400) // until the name form is done closing
   await page.addStyleTag({ content: '.later { visibility: hidden }' })
   await page.evaluate(() => document.body.classList.add('later'))
   assert.equal(await seen(), 0)
   await play({ points: 700 })
-  await page.waitForFunction(() => document.querySelector('score-board').shadowRoot.querySelector('tbody').textContent.includes('700'))
+  await page.waitForFunction(() => document.querySelector('score-board').shadowRoot.querySelector('tbody').textContent.includes('700'), null, { polling: 'raf' })
   assert.equal(await seen(), 0)
+  // Nothing is still on its way in or out when the game shows them.
+  const moving = await page.evaluate(() => {
+    const board = document.querySelector('score-board').shadowRoot
+    return ['score-entry', 'score-board'].flatMap((name) => document.querySelector(name).shadowRoot.getAnimations())
+      .length + board.querySelectorAll('.ghost').length
+  })
+  assert.equal(moving, 0)
   await page.evaluate(() => document.body.classList.remove('later'))
   assert.ok(await entry.isVisible() && await board.isVisible() && await seen() > 0)
 })

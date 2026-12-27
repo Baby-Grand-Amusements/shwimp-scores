@@ -158,6 +158,6 @@ test('smoke doesn’t blame the address once the service has answered', async (t
     if (++calls === 1) throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } })
     return new Response('{}', { status: 500 })
   }
-  const results = await smoke({ url: 'https://scores.invalid', workersDev: null, patience: 1 })
+  const results = await smoke({ url: 'https://scores.invalid', workersDev: null, patience: 1_000 }) // time for one more try
   assert.equal(passed(results)['a board loads'], false)
 })
