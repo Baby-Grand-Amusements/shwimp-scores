@@ -1,4 +1,5 @@
 import { formatScore } from '../../shared/format.js'
+import { tidyHandle } from '../../shared/handle.js'
 import { createApi } from './api.js'
 import { boards } from './boards.js'
 import { safeStorage } from './storage.js'
@@ -214,10 +215,11 @@ export function createScores({
   }
 
   async function rename(text) {
+    if (!tidyHandle(text)) return { ok: false, reason: 'format' }
     const { key } = ensurePlayer()
     // Someone else on this browser has this name, so the server must not take us for them.
     const fresh = readPlayers().list.some((player) => player.key !== key && player.handle && fold(player.handle) === fold(text))
-    const { ok, body, error } = await request('PUT', '/v1/player', { key, body: { handle: String(text), ...(fresh && { fresh }) } })
+    const { ok, body, error } = await request('PUT', '/v1/player', { key, body: { handle: text, ...(fresh && { fresh }) } })
     if (!ok) {
       if (['handle_refused', 'bad_request', 'too_large'].includes(error)) return { ok: false, reason: 'refused' }
       return { ok: false, reason: error === 'slow_down' ? 'slow_down' : 'offline' }
@@ -229,15 +231,25 @@ export function createScores({
   }
 
   // "Someone else playing?" The run that just ended goes with them, unless it is already posted.
+  // Returns a function that takes this back, until the new player finishes a run or has a handle.
   function newPlayer() {
     const players = readPlayers()
-    if (players.active && !players.active.handle) return
+    const before = players.active
+    if (before && !before.handle) return () => {}
     const { key } = addPlayer(players)
-    if (canClaim(current)) {
+    const [run, result, claimed] = [newest, latest, canClaim(current)]
+    if (claimed) {
       giveRun(current, key)
       latest = { status: 'needs-handle' }
     }
     playersChanged()
+    return () => {
+      const { list, active } = readPlayers()
+      const index = list.findIndex((player) => player.key === before?.key)
+      if (index < 0 || active?.key !== key || active.handle || newest !== run) return
+      if (claimed) latest = result
+      switchPlayer(index)
+    }
   }
 
   function switchPlayer(index) {
