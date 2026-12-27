@@ -4,15 +4,16 @@ const IDLE = 600_000
 const INPUT = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel']
 
 // Loads a board again and again for everyone watching it, but only while someone is likely looking.
-export function createPoller({ load, now }) {
+// kept: what an earlier poller for the same board kept.
+export function createPoller({ load, now, kept }) {
   const callbacks = new Set()
-  let last
+  let last = kept?.last
   let timer
   let loading = false
   let again = false
   let stopped = false
   let delay = EVERY
-  let loadedAt = -Infinity
+  let loadedAt = kept?.loadedAt ?? -Infinity
   let inputAt = now()
 
   const asleep = () => now() - inputAt >= IDLE
@@ -66,6 +67,8 @@ export function createPoller({ load, now }) {
 
   return {
     refresh,
+    // The last answer, unless a newer one is on its way.
+    keep: () => (loading || !last || last.offline ? null : { last, loadedAt }),
     add(callback) {
       callbacks.add(callback)
       if (last) Promise.resolve().then(() => callbacks.has(callback) && tell(callback))

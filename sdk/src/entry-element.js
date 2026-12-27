@@ -1,4 +1,4 @@
-import { attach, Element, h, NAPPING, rankText } from './dom.js'
+import { attach, Element, fade, glide, h, NAPPING, rankText } from './dom.js'
 
 const REASONS = {
   offline: NAPPING,
@@ -25,6 +25,7 @@ export const entryElement = (create) =>
     #editing = false // the player asked to change their name
     #asking = false // "remove my scores" is waiting for an answer
     #saving = false
+    #settled = false // it has been on screen for a moment, so changes should be smooth
     #undo = null // takes back "Someone else playing?" until they play or choose a name
     #note = '' // the last thing done here, shown until the next run
 
@@ -119,7 +120,10 @@ export const entryElement = (create) =>
       this.#scores?.removeEventListener('change', this.#onChange)
       this.#scores = create({ game: this.getAttribute('game') })
       this.#scores.addEventListener('change', this.#onChange)
-      this.#render()
+      this.#show()
+      // Whatever changes before it is first seen, or along with it, needs no animation.
+      this.#settled = false
+      requestAnimationFrame(() => requestAnimationFrame(() => { this.#settled = true }))
     }
 
     #letGo() {
@@ -135,12 +139,26 @@ export const entryElement = (create) =>
       this.#asking = asking
       this.#note = note
       this.#undo = undo
-      this.#problem.textContent = ''
-      this.#render()
+      this.#render('')
+    }
+
+    // The box changes size smoothly, and whatever is new in it fades in.
+    #render(problem = this.#problem.textContent) {
+      const parts = [this.#form, this.#sure, this.#known]
+      const hidden = parts.map((part) => part.hidden)
+      const said = this.#result.textContent
+      const change = () => {
+        if (this.#problem.textContent !== problem) this.#problem.textContent = problem
+        this.#show()
+      }
+      if (!this.#settled) return change()
+      glide(this.#box, change)
+      parts.forEach((part, index) => hidden[index] && !part.hidden && fade(part))
+      if (this.#result.textContent !== said && !this.#result.classList.contains('soon')) fade(this.#result)
     }
 
     // Everything is built once and then shown or hidden, so typing is never interrupted.
-    #render() {
+    #show() {
       const { latest, player, players } = this.#scores
       // While a newer run is on its way, an open form stays open.
       const wanted = latest?.status === 'needs-handle' || (latest?.status === 'sending' && !this.#form.hidden)
@@ -149,6 +167,7 @@ export const entryElement = (create) =>
 
       const text = this.#note || this.#describe(latest)
       if (this.#result.textContent !== text) this.#result.textContent = text
+      this.#result.classList.toggle('soon', !this.#note && latest?.status === 'sending')
       this.#form.hidden = !form
       this.#sure.hidden = !this.#asking
       this.#known.hidden = !player || form || this.#asking
@@ -224,13 +243,14 @@ export const entryElement = (create) =>
       if (this.#saving) return
       this.#saving = true
       this.#save.setAttribute('aria-disabled', 'true')
-      this.#problem.textContent = ''
       const { ok, reason } = await this.#scores.setHandle(this.#input.value)
       await this.#keysUp()
       this.#saving = false
       this.#save.removeAttribute('aria-disabled')
       if (ok) return this.#update()
-      this.#problem.textContent = PROBLEMS[reason]
+      // Set again even if it is the same, so that it is read out again.
+      glide(this.#box, () => { this.#problem.textContent = PROBLEMS[reason] })
+      fade(this.#problem)
     }
 
     async #remove() {

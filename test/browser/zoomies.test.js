@@ -186,6 +186,32 @@ test('High scores opens from the floor picker and switches between the four boar
   assert.equal(await mode(), 'title')
 })
 
+test('nothing on High scores moves when the floor changes', async (t) => {
+  const { page, round, name, entry, rows, board, state } = await setup(t)
+  await round(2, 5_000)
+  await name('Ann')
+  await has(entry, "You're #1 today")
+  await page.evaluate('floors(); highScores()')
+  await has(rows, 'Ann')
+  await page.waitForTimeout(250) // the sheet pops in
+  state.delay = 120
+  await page.evaluate(() => {
+    window.places = new Set()
+    const place = (element) => Object.values(element.getBoundingClientRect().toJSON()).map(Math.round).join()
+    const frame = () => {
+      window.places.add(`sheet ${place(id('sheet'))} board ${place($('score-board'))} tabs ${place($('.wings'))}`)
+      requestAnimationFrame(frame)
+    }
+    frame()
+  })
+  for (const [floor, shown] of [['Pinball Panic', 'No scores yet'], ['Classic', 'No scores yet'], ['Soda Slide', 'Ann'], ['Cart Attack', 'No scores yet']]) {
+    await page.locator('.wings').getByRole('button', { name: floor, exact: true }).click()
+    await has(shown === 'Ann' ? rows : board, shown)
+    await page.waitForTimeout(200)
+  }
+  assert.equal((await page.evaluate(() => [...window.places])).length, 1)
+})
+
 for (const [width, height] of [[1280, 800], [844, 390], [390, 844]])
   test(`the results and high scores fit a ${width}×${height} screen`, async (t) => {
     const { page, db, pick, roll, buzzer, round, name, rows, action } = await setup(t, { viewport: { width, height } })

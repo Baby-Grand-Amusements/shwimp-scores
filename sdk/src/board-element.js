@@ -1,4 +1,4 @@
-import { attach, Element, h, NAPPING, rankText } from './dom.js'
+import { attach, Element, fade, glide, h, NAPPING, rankText } from './dom.js'
 
 const PERIODS = { today: 'Today', week: 'Week', all: 'All time' }
 
@@ -11,21 +11,26 @@ export const boardElement = (create) =>
     #title = h('div', { class: 'title', part: 'title', 'aria-hidden': 'true' })
     #caption = h('caption', { class: 'sr' })
     #body = h('tbody')
+    #spare = h('tfoot', { 'aria-hidden': 'true' }) // room for the rows that aren't there, so the board keeps its size
     #message = h('p', { class: 'quiet', part: 'message' })
     #tabs = Object.entries(PERIODS).map(([period, label]) =>
       h('button', { type: 'button', class: 'tab', part: 'tab', onclick: () => this.setAttribute('period', period) }, label)
     )
+    #table = h('table', {}, this.#caption,
+      h('thead', { class: 'sr' }, h('tr', {}, ...['Rank', 'Player', 'Score'].map((text) => h('th', { scope: 'col' }, text)))),
+      this.#body, this.#spare
+    )
+    #rows = h('div', { class: 'rows' }, this.#table, this.#message)
+    #drawn = null // what the rows and the message say now
     #seen
     #stop
 
     connectedCallback() {
       if (!this.#box) {
         this.#box = attach(this)
-        const heading = (text) => h('th', { scope: 'col' }, text)
         this.#box.append(
           h('div', { class: 'head' }, this.#title, h('div', { class: 'tabs', part: 'tabs', role: 'group', 'aria-label': 'Period' }, ...this.#tabs)),
-          h('table', {}, this.#caption, h('thead', { class: 'sr' }, h('tr', {}, heading('Rank'), heading('Player'), heading('Score'))), this.#body),
-          this.#message
+          this.#rows
         )
       }
       this.#label()
@@ -65,14 +70,35 @@ export const boardElement = (create) =>
       this.#title.textContent = name
       this.#caption.textContent = `${name}, ${PERIODS[this.#period]}`
       this.#tabs.forEach((tab, index) => tab.setAttribute('aria-pressed', Object.keys(PERIODS)[index] === this.#period))
-      this.#body.replaceChildren()
-      this.#say('Loading scores…')
+      // The old rows stay until the next ones are in, unless nobody can see them.
+      if (!this.#stop) this.#drawn = null
+      if (this.#drawn === null) {
+        this.#body.replaceChildren()
+        this.#makeRoom([])
+        this.#say('Loading scores…')
+      }
+      this.#message.classList.toggle('soon', this.#drawn === null)
+      this.#rows.classList.toggle('stale', this.#drawn !== null)
+      this.#rows.setAttribute('aria-busy', 'true')
+    }
+
+    get #limit() {
+      return Math.min(50, Math.max(1, parseInt(this.getAttribute('rows'), 10) || 10))
+    }
+
+    // A player with a name may have one more row, below the others.
+    #makeRoom(shown) {
+      const { player } = this.#scores
+      const count = this.#limit + (player ? 1 : 0) - shown.length
+      this.#spare.replaceChildren(...Array.from({ length: Math.max(0, count) }, (_, index) =>
+        h('tr', { class: `spare ${player && index === count - 1 ? 'apart' : ''}` },
+          ...['rank', 'name', 'value'].map((part) => h('td', { part }, '\u00a0')))
+      ))
     }
 
     #open() {
       if (this.#stop) return
-      const limit = Math.min(50, Math.max(1, parseInt(this.getAttribute('rows'), 10) || 10))
-      this.#stop = this.#scores.watch(this.#id, { period: this.#period, limit }, (board) => this.#draw(board))
+      this.#stop = this.#scores.watch(this.#id, { period: this.#period, limit: this.#limit }, (board) => this.#draw(board))
     }
 
     #close() {
@@ -95,20 +121,50 @@ export const boardElement = (create) =>
       const fold = ({ handle }) => handle.toLowerCase()
       for (const row of shown) uses[fold(row)] = (uses[fold(row)] || 0) + 1
 
+      const lines = shown.map(({ me, apart, ...row }) => ({
+        me,
+        apart,
+        rank: rankText(row.rank),
+        name: uses[fold(row)] > 1 ? `${row.handle} #${row.tag}` : row.handle,
+        value: scores.format(this.#id, row.value)
+      }))
+      const best = scores.best(this.#id)
+      const message = offline
+        ? [NAPPING, ...(best === null ? [] : [`Your best: ${scores.format(this.#id, best)}`])]
+        : shown.length === 0 ? ['No scores yet. Be the first!'] : []
+
+      this.#rows.classList.remove('stale')
+      this.#rows.removeAttribute('aria-busy')
+      const drawn = JSON.stringify([lines, message, this.#limit, Boolean(player)])
+      if (drawn === this.#drawn) return
+      const first = this.#drawn === null
+      this.#drawn = drawn
+      const change = () => this.#replace(lines, message)
+      if (first) change()
+      else glide(this.#box, change)
+    }
+
+    // The old rows fade out over the new ones as those fade in.
+    #replace(lines, message) {
+      const old = h('div', { class: 'ghost', 'aria-hidden': 'true' },
+        this.#message.cloneNode(true), h('table', {}, h('tfoot', {}, ...this.#body.children)))
       this.#body.replaceChildren(
-        ...shown.map((row) =>
-          h('tr', { class: `${row.me ? 'me' : ''} ${row.apart ? 'apart' : ''}`, part: row.me ? 'row me' : 'row' },
-            h('td', { part: 'rank' }, rankText(row.rank)),
-            h('td', { part: 'name' }, uses[fold(row)] > 1 ? `${row.handle} #${row.tag}` : row.handle,
-              ...(row.me ? [' ', h('span', { class: 'you' }, 'you')] : [])),
-            h('td', { part: 'value' }, scores.format(this.#id, row.value))
+        ...lines.map(({ me, apart, rank, name, value }) =>
+          h('tr', { class: `${me ? 'me' : ''} ${apart ? 'apart' : ''}`, part: me ? 'row me' : 'row' },
+            h('td', { part: 'rank' }, rank),
+            h('td', { part: 'name' }, name, ...(me ? [' ', h('span', { class: 'you' }, 'you')] : [])),
+            h('td', { part: 'value' }, value)
           )
         )
       )
-
-      const best = scores.best(this.#id)
-      if (offline) this.#say(NAPPING, ...(best === null ? [] : [`Your best: ${scores.format(this.#id, best)}`]))
-      else if (shown.length === 0) this.#say('No scores yet. Be the first!')
-      else this.#say()
+      this.#makeRoom(lines)
+      this.#message.classList.remove('soon')
+      this.#say(...message)
+      const leaving = fade(old, 1, 0)
+      if (!leaving) return
+      this.#rows.append(old)
+      leaving.onfinish = leaving.oncancel = () => old.remove()
+      fade(this.#table)
+      fade(this.#message)
     }
   }

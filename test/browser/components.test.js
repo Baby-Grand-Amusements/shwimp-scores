@@ -280,6 +280,22 @@ test('once someone else has played, Skip keeps only their run off the board', as
   assert.equal(await page.evaluate(() => window.ShwimpScores.create({ game: 'demo' }).player), null)
 })
 
+test('someone else can take over while the last score is still being sent', async (t) => {
+  const { play, name, button, input, status, state } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(status, "You're #1 today")
+  state.delay = 500
+  const slow = play({ points: 600 })
+  await has(status, 'Sending your score…')
+  await button('Someone else playing?').click()
+  await play({ points: 700 })
+  await slow
+  await button('Skip').click()
+  await input.waitFor({ state: 'hidden' })
+  await has(status, 'this device')
+})
+
 test('Change name renames existing rows', async (t) => {
   const { play, name, button, input, rows, advance } = await setup(t)
   await play({ points: 500 })
@@ -403,6 +419,237 @@ test('tabs switch the period and say which one is on', async (t) => {
   assert.equal(await board.getByRole('button', { pressed: true }).innerText(), 'All time')
   assert.match(await board.locator('caption').innerText(), /All time/i)
   assert.ok(state.requests.length > 0)
+})
+
+// Notes what is on screen in every frame, until the returned function is called.
+async function film(page, selector) {
+  await page.waitForTimeout(250) // whatever came before has faded
+  await page.evaluate((selector) => {
+    const seen = (window.film = [])
+    const began = performance.now()
+    const opacity = (element) => (element ? getComputedStyle(element).opacity * opacity(element.parentElement) : 1)
+    const frame = () => {
+      if (window.film !== seen) return
+      const root = document.querySelector(selector)?.shadowRoot
+      if (root) {
+        const table = root.querySelector('table')
+        const message = [...root.querySelectorAll('p')].find((p) => p.checkVisibility() && p.textContent)
+        seen.push({
+          at: performance.now() - began,
+          height: root.querySelector('.box').getBoundingClientRect().height,
+          rows: table ? [...table.tBodies[0].rows].map((row) => row.cells[1].textContent).join() : '',
+          shown: table ? opacity(table.parentElement) : 1,
+          message: message?.textContent ?? '',
+          messageShown: message ? opacity(message) : 0
+        })
+      }
+      requestAnimationFrame(frame)
+    }
+    frame()
+  }, selector)
+  return () => page.evaluate(() => {
+    const seen = window.film
+    window.film = null
+    return seen
+  })
+}
+const spread = (frames) => Math.max(...frames.map(({ height }) => height)) - Math.min(...frames.map(({ height }) => height))
+
+// Two players today, four in all.
+async function busyBoard(t) {
+  const context = await setup(t)
+  const { db, page, rival, rows } = context
+  for (const [name, value] of [['Cat a', 900], ['Cat b', 800], ['Cat c', 700]]) await rival(name, value)
+  await db.prepare("DELETE FROM bests WHERE period LIKE 'd:%' AND value < 900").run()
+  await rival('Cat d', 600)
+  await page.reload()
+  await has(rows, 'Cat d')
+  assert.equal(await rows.count(), 2)
+  return context
+}
+
+test('switching tabs keeps the scores on screen until the next ones are in, and nothing moves', async (t) => {
+  const { board, page, rows, state } = await busyBoard(t)
+  state.delay = 300
+  const stop = await film(page, 'score-board')
+  await board.getByRole('button', { name: 'All time' }).click()
+  await has(rows, 'Cat c')
+  await page.waitForTimeout(250)
+  const frames = await stop()
+  assert.deepEqual([...new Set(frames.map(({ rows }) => rows))], ['Cat a,Cat d', 'Cat a,Cat b,Cat c,Cat d'])
+  assert.deepEqual([...new Set(frames.map(({ message }) => message))], [''])
+  assert.ok(spread(frames) < 1, `the board changed size by ${spread(frames)}px`)
+})
+
+test('an empty board, a full one and one that can’t load are all the same size', async (t) => {
+  const { board, page, state } = await busyBoard(t)
+  const stop = await film(page, 'score-board')
+  await board.evaluate((element) => element.setAttribute('board', 'count'))
+  await has(board, 'No scores yet')
+  state.down = true
+  await board.evaluate((element) => element.setAttribute('board', 'cash'))
+  await has(board, 'Scores are napping')
+  const frames = await stop()
+  assert.ok(spread(frames) < 1, `the board changed size by ${spread(frames)}px`)
+  // The room kept for missing rows has no lines of its own.
+  const lines = await board.locator('.spare td').evaluateAll((all) => all.map((cell) => getComputedStyle(cell).borderTopColor))
+  assert.ok(lines.length > 0)
+  assert.deepEqual([...new Set(lines)], ['rgba(0, 0, 0, 0)'])
+})
+
+test('going back to a tab shows its scores at once, without asking again', async (t) => {
+  const { board, page, rows, state } = await busyBoard(t)
+  await board.getByRole('button', { name: 'All time' }).click()
+  await has(rows, 'Cat c')
+  state.delay = 1_000
+  const asked = state.requests.length
+  const next = await page.evaluate(async () => {
+    const root = document.querySelector('score-board').shadowRoot
+    root.querySelector('.tab').click()
+    await new Promise(requestAnimationFrame)
+    return root.querySelector('table').tBodies[0].rows.length
+  })
+  assert.equal(next, 2)
+  await page.waitForTimeout(200)
+  assert.equal(state.requests.length, asked)
+})
+
+test('old scores dim only when the next ones are slow to come', async (t) => {
+  const { board, page, rows, state } = await busyBoard(t)
+  let stop = await film(page, 'score-board')
+  await board.getByRole('button', { name: 'All time' }).click()
+  await has(rows, 'Cat c')
+  await page.waitForTimeout(200)
+  assert.ok((await stop()).every(({ shown }) => shown > 0.95))
+
+  state.delay = 800
+  stop = await film(page, 'score-board')
+  await board.getByRole('button', { name: 'Week' }).click()
+  await page.waitForTimeout(600)
+  assert.equal(await board.locator('[aria-busy=true]').count(), 1)
+  await board.locator('[aria-busy=true]').waitFor({ state: 'detached' })
+  await page.waitForTimeout(300)
+  const frames = await stop()
+  assert.ok(frames.filter(({ at }) => at < 100).every(({ shown }) => shown > 0.95))
+  assert.ok(Math.min(...frames.map(({ shown }) => shown)) < 0.6)
+  assert.equal(frames.at(-1).shown, 1)
+})
+
+test('“Loading scores…” shows only when the first scores are slow to come', async (t) => {
+  const { page, state } = await setup(t)
+  state.delay = 900
+  const stop = await film(page, '#new')
+  await page.evaluate(() => {
+    const board = document.createElement('score-board')
+    for (const [name, value] of Object.entries({ id: 'new', game: 'demo', board: 'time' })) board.setAttribute(name, value)
+    document.querySelector('main').prepend(board)
+  })
+  await has(page.locator('#new'), 'No scores yet')
+  const frames = (await stop()).filter(({ message }) => message.startsWith('Loading'))
+  const { at } = frames[0]
+  assert.ok(frames.filter((frame) => frame.at < at + 300).every(({ messageShown }) => messageShown < 0.05))
+  assert.ok(frames.at(-1).messageShown > 0.95)
+  assert.ok(spread(frames) < 1)
+})
+
+test('an update with nothing new leaves the rows alone', async (t) => {
+  const { page, state } = await busyBoard(t)
+  const asked = () => state.requests.filter((request) => request.endsWith('/points')).length
+  const before = asked()
+  await page.evaluate(() => {
+    window.row = document.querySelector('score-board').shadowRoot.querySelector('tbody tr')
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+  })
+  for (let i = 0; i < 50 && asked() === before; i++) await page.waitForTimeout(20)
+  await page.waitForTimeout(150)
+  assert.equal(asked(), before + 1)
+  assert.equal(await page.evaluate(() => window.row.isConnected && window.row.closest('tbody') !== null), true)
+})
+
+test('the name box glides to its new size, unless the player asked for less motion', async (t) => {
+  const { page, play, name, button, input, status } = await setup(t)
+  const sizes = async (act) => {
+    const stop = await film(page, 'score-entry')
+    await act()
+    await page.waitForTimeout(350)
+    return new Set((await stop()).map(({ height }) => height)).size
+  }
+  await play({ points: 500 })
+  assert.ok((await sizes(() => name('Ann'))) >= 4)
+  await has(status, "You're #1 today")
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(await sizes(async () => {
+    await button('Change name').click()
+    await input.waitFor()
+  }), 2)
+})
+
+test('a name box that opens along with the results is its full size from the start', async (t) => {
+  const { page } = await setup(t)
+  // The run's ticket arrives while the player is still playing.
+  await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith('/v1/runs') && response.request().method() === 'POST'),
+    page.evaluate(() => { window.run = window.ShwimpScores.create({ game: 'demo' }).start() })
+  ])
+  const stop = await film(page, '#new')
+  await page.evaluate(() => {
+    window.run.finish({ points: 500 })
+    const entry = document.createElement('score-entry')
+    entry.id = 'new'
+    entry.setAttribute('game', 'demo')
+    document.querySelector('main').prepend(entry)
+  })
+  await page.locator('#new').getByRole('textbox').waitFor()
+  await page.waitForTimeout(300)
+  const frames = (await stop()).filter(({ message }) => message.startsWith('Nice run!'))
+  assert.ok(frames.length > 5)
+  assert.ok(spread(frames) < 1, `the box changed size by ${spread(frames)}px`)
+})
+
+test('the board glides when it makes room for the player’s own row', async (t) => {
+  const { page, play, name, rows } = await setup(t)
+  await play({ points: 500 })
+  const stop = await film(page, 'score-board')
+  await name('Ann')
+  await has(rows, 'Ann')
+  await page.waitForTimeout(300)
+  const heights = (await stop()).map(({ height }) => height)
+  assert.ok(new Set(heights).size >= 4)
+  assert.ok(heights.every((height, index) => index === 0 || height > heights[index - 1] - 0.1), `it only grows: ${heights}`)
+})
+
+test('“Sending your score…” shows only when the answer is slow to come', async (t) => {
+  const { page, play, name, state, status } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(status, "You're #1 today")
+  const sending = async (delay, value) => {
+    state.delay = delay
+    const stop = await film(page, 'score-entry')
+    await play({ points: value })
+    await page.waitForTimeout(300)
+    const frames = await stop()
+    assert.ok(spread(frames) < 1, `the box changed size by ${spread(frames)}px`)
+    return Math.max(0, ...frames.filter(({ message }) => message.startsWith('Sending')).map(({ messageShown }) => messageShown))
+  }
+  assert.ok((await sending(60, 600)) < 0.05)
+  assert.ok((await sending(900, 700)) > 0.95)
+})
+
+test('trying another refused name keeps the message in place while it is checked', async (t) => {
+  const { page, play, entry, input, button, state } = await setup(t)
+  await play({ points: 500 })
+  await input.fill('shit')
+  await button('Save').click()
+  await has(entry, 'Try a different name.')
+  await page.waitForTimeout(300)
+  state.delay = 200
+  const stop = await film(page, 'score-entry')
+  await input.fill('fuck')
+  await button('Save').click()
+  await page.waitForTimeout(600)
+  const frames = await stop()
+  assert.ok(spread(frames) < 1, `the box changed size by ${spread(frames)}px`)
 })
 
 test('results are announced through a polite live region; the board is a real table with a caption', async (t) => {

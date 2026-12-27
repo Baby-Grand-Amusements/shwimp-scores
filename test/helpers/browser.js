@@ -24,11 +24,12 @@ export async function openDemo(t, browser, address, { viewport, live = SERVICE, 
     await service.close()
   })
   context.setDefaultTimeout(5_000)
-  const state = { down: false, fail: null, requests: [], errors: [] } // fail: one path that is out of reach
+  const state = { down: false, fail: null, delay: 0, requests: [], errors: [] } // fail: one path that is out of reach
   await prepare?.(context)
   await context.route(live, async (route) => {
     const request = route.request()
     state.requests.push(`${request.method()} ${new URL(request.url()).pathname}`)
+    if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay))
     if (state.down || new URL(request.url()).pathname === state.fail) return route.abort()
     try {
       await route.fulfill({ response: await route.fetch({ url: request.url().replace(live, `${service.url}/`) }) })

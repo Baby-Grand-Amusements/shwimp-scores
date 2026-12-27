@@ -33,6 +33,22 @@ test('a run for a known player posts and reports its ranks', async () => {
   assert.deepEqual(pendingIn(storage), [])
 })
 
+test('a new run says it is being sent even while the last one still is', async () => {
+  const { server, scores } = await setup()
+  await scores.setHandle('Ann')
+  let answer
+  server.override = ({ line }) => (line === 'POST /v1/scores' ? new Promise((resolve) => { answer = resolve }) : undefined)
+  play(scores)
+  await settle()
+  const seen = []
+  scores.addEventListener('change', () => seen.push(scores.latest?.status))
+  play(scores, { points: 600 })
+  assert.deepEqual(seen, ['sending'])
+  await settle()
+  assert.deepEqual(seen, ['sending'])
+  answer({ status: 503, body: { error: 'unavailable' } })
+})
+
 test('requests go to the production address, with the key only in the header', async () => {
   const { server, storage, scores } = await setup()
   await scores.setHandle('Ann')
@@ -620,6 +636,54 @@ test('two watchers on one board share one request', async (t) => {
   await pass(30_000)
   assert.deepEqual([polls(), drawn.length, second.length], [3, 2, 3])
   stopSecond()
+})
+
+test('watching a board again shows the last answer at once, and asks only when it is 30 s old', async (t) => {
+  const { scores, stop, pass, polls } = await watching(t)
+  stop()
+  await pass(10_000)
+  const again = []
+  const stopAgain = scores.watch('points', { period: 'today' }, (board) => again.push(board))
+  await settle()
+  assert.deepEqual([again.length, polls()], [1, 1])
+  await pass(20_000)
+  assert.deepEqual([again.length, polls()], [2, 2])
+  stopAgain()
+  await pass(40_000)
+  scores.watch('points', { period: 'today' }, (board) => again.push(board))
+  await settle()
+  assert.equal(polls(), 3)
+})
+
+test('a new score or a change of player drops the answers kept from before', async (t) => {
+  const { scores, stop, polls } = await watching(t)
+  stop()
+  await scores.setHandle('Ann')
+  scores.watch('points', { period: 'today' }, () => {})()
+  assert.equal(polls(), 2)
+  await settle()
+  await play(scores)
+  const seen = []
+  scores.watch('points', { period: 'today' }, (board) => seen.push(board))
+  await settle()
+  assert.equal(polls(), 3)
+  assert.equal(seen.length, 1)
+})
+
+test('an answer that never came is not kept', async (t) => {
+  const { server, scores, stop } = await watching(t)
+  stop()
+  const seen = []
+  const look = async () => {
+    const stopLooking = scores.watch('time', {}, (board) => seen.push(board.offline))
+    await settle()
+    stopLooking()
+  }
+  server.override = () => { throw new TypeError('Failed to fetch') }
+  await look()
+  server.override = null
+  await look()
+  assert.deepEqual(seen, [true, false])
 })
 
 test('watch reads the player’s own row when it opens and after they post, not on every poll', async (t) => {
