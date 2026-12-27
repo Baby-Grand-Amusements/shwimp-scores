@@ -177,9 +177,9 @@ test('nothing on High scores moves when the floor changes', async (t) => {
   assert.equal((await page.evaluate(() => [...window.places])).length, 1)
 })
 
-for (const [width, height] of [[1280, 800], [844, 390], [390, 844]])
-  test(`the results and high scores fit a ${width}×${height} screen`, async (t) => {
-    const { page, db, pick, roll, buzzer, round, name, rows, action } = await setup(t, { viewport: { width, height } })
+for (const [width, height, phone] of [[1280, 800], [844, 390, 3], [667, 375, 2], [568, 320, 2], [430, 932, 3], [390, 844, 3], [360, 640, 3], [320, 568, 2]])
+  test(`the results and high scores fit a ${width}×${height} ${phone ? 'phone' : 'screen'}`, async (t) => {
+    const { page, db, pick, roll, buzzer, round, name, rows, board, action } = await setup(t, { viewport: { width, height }, phone })
     // Ten rivals ahead, so the player's own row shows below the top five.
     await db.batch(Array.from({ length: 10 }, (_, i) => `rival${i}`).flatMap((id, i) => [
       db.prepare("INSERT INTO people (id, handle, fold, owner_key, created_at) VALUES (?1, ?2, ?2, ?1, 0)").bind(id, `WWWW Rival WWW ${i}`),
@@ -193,9 +193,13 @@ for (const [width, height] of [[1280, 800], [844, 390], [390, 844]])
       const problems = []
       if (box.top < stage.top - 1 || box.bottom > stage.bottom + 1 || box.left < stage.left - 1 || box.right > stage.right + 1) problems.push('sheet leaves the stage')
       if (sheet.scrollWidth > sheet.clientWidth + 1) problems.push('sheet scrolls sideways')
-      if (innerWidth > innerHeight && sheet.scrollHeight > sheet.clientHeight + 1) problems.push(`sheet is ${sheet.scrollHeight - sheet.clientHeight}px too tall`)
-      const button = document.querySelector('#actions button').getBoundingClientRect()
-      if (button.top < box.top || button.bottom > box.bottom) problems.push('the first button is out of sight')
+      // On a small stage the scores scroll, and the result and its buttons stay put beside them.
+      if (stage.width > 570 && sheet.scrollHeight > sheet.clientHeight + 1) problems.push(`sheet is ${sheet.scrollHeight - sheet.clientHeight}px too tall`)
+      for (const to of [sheet.scrollHeight, 0]) {
+        sheet.scrollTop = to
+        const button = document.querySelector('#actions button').getBoundingClientRect()
+        if (button.top < box.top || button.bottom > box.bottom) problems.push(`the first button is out of sight when scrolled to ${to}`)
+      }
       for (const host of document.querySelectorAll('score-board, score-entry'))
         for (const part of host.shadowRoot.querySelectorAll('*'))
           if (part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).display !== 'inline' && !part.closest('.sr')) problems.push(`${host.localName} ${part.localName} is cut off`)
@@ -203,10 +207,12 @@ for (const [width, height] of [[1280, 800], [844, 390], [390, 844]])
     }, what)
     await page.evaluate('cfg.floors = { 1: { score: 123450, most: 30 }, 2: { score: 1, most: 40 } }')
     await round(1, 60)
+    await board.scrollIntoViewIfNeeded() // it loads once it can be seen
     await has(rows, 'Rival')
     await page.waitForTimeout(250) // the sheet pops in
     const found = await fits('naming')
     await name('Tuna Queen')
+    await board.scrollIntoViewIfNeeded()
     await has(rows, 'Tuna Queen')
     found.push(...(await fits('posted')))
     await pick(1)

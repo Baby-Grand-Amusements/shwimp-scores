@@ -106,6 +106,28 @@ test('holding Enter on any link in the form does not leak repeats or act twice',
   assert.equal(state.requests.filter((request) => request === 'DELETE /v1/player').length, 1)
 })
 
+// macOS sends no release for Caps Lock going on, nor for a key let go while Command is down.
+for (const [what, press] of [
+  ['Caps Lock', (page) => page.keyboard.down('CapsLock')],
+  ['a paste', async (page) => {
+    await page.keyboard.down('Meta')
+    await page.evaluate(() => {
+      const input = document.querySelector('score-entry').shadowRoot.querySelector('input')
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', metaKey: true, bubbles: true, composed: true }))
+    })
+    await page.keyboard.up('Meta')
+  }]
+])
+  test(`the form closes after Enter even though ${what} was never let go`, async (t) => {
+    const { page, play, input, status } = await setup(t)
+    await play({ points: 500 })
+    await input.fill('Ann')
+    await press(page)
+    await page.keyboard.press('Enter')
+    await has(status, "You're #1 today")
+    await input.waitFor({ state: 'hidden', timeout: 2_000 })
+  })
+
 test('tapping the form does not count as tapping the game', async (t) => {
   const { page, play, input, button } = await setup(t)
   await play({ points: 500 })
@@ -419,6 +441,18 @@ test('tabs switch the period and say which one is on', async (t) => {
   assert.equal(await board.getByRole('button', { pressed: true }).innerText(), 'All time')
   assert.match(await board.locator('caption').innerText(), /All time/i)
   assert.ok(state.requests.length > 0)
+})
+
+test('a clicked tab leaves the keys to the game; one reached with the keyboard keeps its place', async (t) => {
+  const { board, page } = await setup(t)
+  await listen(page)
+  const week = board.getByRole('button', { name: 'Week' })
+  await week.click()
+  await page.keyboard.press('Escape')
+  assert.ok((await heard(page)).includes('keydown Escape'))
+  await week.focus()
+  await page.keyboard.press('Enter')
+  assert.equal(await page.evaluate(() => document.querySelector('score-board').shadowRoot.activeElement?.textContent), 'Week')
 })
 
 // Notes what is on screen in every frame, until the returned function is called.
