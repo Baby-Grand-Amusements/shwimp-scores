@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { startService } from './helpers/service.js'
+import { startService, withinOneMinute } from './helpers/service.js'
 
 const NOON = Date.UTC(2026, 11, 23, 12)
 const GAMES = 'https://dills122.github.io'
@@ -278,18 +278,59 @@ test('limit picks how many rows come back, ten by default', async (t) => {
 
 test('the 13th write in a minute from one player gets slow_down', async (t) => {
   const { name, call } = await setup(t)
+  await withinOneMinute(10)
   for (let i = 1; i <= 12; i++) assert.equal((await name(1, 'Ann')).status, 200, `write ${i}`)
   assert.deepEqual(outcome(await name(1, 'Ann')), [429, 'slow_down'])
   assert.equal((await name(2, 'Bob')).status, 200)
   assert.equal((await call('GET', '/v1/boards/demo/points', { player: 1 })).status, 200)
 })
 
-test('the 61st write in a minute from one connection gets slow_down, and others carry on', async (t) => {
+test('the 121st write in a minute from one connection gets slow_down, and others carry on', async (t) => {
   const { call } = await setup(t)
+  await withinOneMinute(10)
+  // Refused for having no key, but still counted.
+  const write = (ip) => call('POST', '/v1/scores', { ip, body: {} })
+  for (let i = 1; i <= 120; i++) assert.equal((await write('203.0.113.5')).status, 401, `write ${i}`)
+  assert.deepEqual(outcome(await write('203.0.113.5')), [429, 'slow_down'])
+  assert.equal((await write('203.0.113.9')).status, 401)
+})
+
+test('a class of 35 on one connection can choose names, post and start again within a minute', async (t) => {
+  const { call, ticket, name, advance } = await setup(t)
+  const pupils = Array.from({ length: 35 }, (_, index) => index + 1)
+  const tickets = []
+  for (const pupil of pupils) tickets[pupil] = await ticket()
+  await advance(40_000)
+  for (const pupil of pupils) {
+    assert.equal((await name(pupil, `Pupil ${pupil}`)).status, 200, `name ${pupil}`)
+    const posted = await call('POST', '/v1/scores', { player: pupil, body: { ticket: tickets[pupil], scores: { points: 100 + pupil } } })
+    assert.equal(posted.status, 200, `post ${pupil}`)
+    assert.equal((await call('GET', '/v1/boards/demo/points/me', { player: pupil })).status, 200, `own row ${pupil}`)
+    assert.ok(await ticket(), `next run ${pupil}`)
+  }
+})
+
+test('one network can’t get around the limits by changing its browser name', async (t) => {
+  const { call } = await setup(t)
+  await withinOneMinute(10)
+  const agents = ['Edg/1', 'OPR/1', 'Firefox/1', 'Chrome/1', 'Safari/1'].map((browser) => ({ 'user-agent': `(Windows) ${browser}` }))
+  const own = (i, ip) => call('GET', '/v1/boards/demo/points/me', { player: 1, ip, headers: agents[i % agents.length] })
+  for (let i = 1; i <= 300; i++) assert.equal((await own(i)).status, 200, `read ${i}`)
+  assert.deepEqual(outcome(await own(0)), [429, 'slow_down'])
+  assert.deepEqual(outcome(await call('POST', '/v1/scores', { body: {}, headers: agents[1] })), [429, 'slow_down'])
+  assert.equal((await own(0, '203.0.113.9')).status, 200)
+  assert.equal((await call('GET', '/v1/boards/demo/points')).status, 200) // cached, so not counted
+})
+
+test('starting runs has its own limit of 600 a minute for each network', async (t) => {
+  const { call } = await setup(t)
+  await withinOneMinute(10)
   const start = (ip) => call('POST', '/v1/runs', { ip, body: { game: 'demo' } })
-  for (let i = 1; i <= 60; i++) assert.equal((await start('203.0.113.5')).status, 201, `write ${i}`)
-  assert.deepEqual(outcome(await start('203.0.113.5')), [429, 'slow_down'])
+  for (let i = 0; i < 24; i++)
+    for (const { status } of await Promise.all(Array.from({ length: 25 }, () => start()))) assert.equal(status, 201)
+  assert.deepEqual(outcome(await start()), [429, 'slow_down'])
   assert.equal((await start('203.0.113.9')).status, 201)
+  assert.equal((await call('POST', '/v1/scores', { body: {} })).status, 401)
 })
 
 test('clearing browser data and typing the same handle rejoins the player, unless fresh is set', async (t) => {

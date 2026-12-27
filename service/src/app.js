@@ -1,6 +1,6 @@
 import { games, getBoard } from '../../boards/index.js'
 import { cleanHandle } from './handle.js'
-import { connectionHash, hashKey, issueTicket, readTicket, validKey } from './identity.js'
+import { connectionHash, hashKey, issueTicket, networkHash, readTicket, validKey } from './identity.js'
 import { boardKey, checkScore, periodKeys } from './rules.js'
 import { createStore } from './store.js'
 
@@ -94,15 +94,24 @@ export function createApp({ now = Date.now } = {}) {
   }
   const requirePlayer = async (request) => (await player(request)) ?? refuse('key_required')
 
-  // Every write counts against the connection, and against the player when there is one.
+  async function count(limiter, key) {
+    if (!(await limiter.limit({ key })).success) refuse('slow_down')
+  }
+
+  // The numbers are in infra/main.tf. The network limits are loose, because a whole school can share one.
+  const countForNetwork = async (limiter, request, env) =>
+    count(limiter, await networkHash(secretOf(env), request.headers.get('CF-Connecting-IP')))
+
+  // Every write counts against the network, the connection, and the player when there is one.
   async function countWrite(request, env) {
+    await countForNetwork(env.NET_LIMIT, request, env)
     const conn = await connectionHash(secretOf(env), {
       ip: request.headers.get('CF-Connecting-IP'),
       userAgent: request.headers.get('User-Agent')
     })
-    if (!(await env.CONN_LIMIT.limit({ key: conn })).success) refuse('slow_down')
+    await count(env.CONN_LIMIT, conn)
     const keyHash = await player(request)
-    if (keyHash && !(await env.PLAYER_LIMIT.limit({ key: keyHash })).success) refuse('slow_down')
+    if (keyHash) await count(env.PLAYER_LIMIT, keyHash)
     return conn
   }
 
@@ -122,8 +131,9 @@ export function createApp({ now = Date.now } = {}) {
     return rows
   }
 
+  // Counted apart from scores: a ticket costs no database work, and a refused one loses the run.
   async function postRun({ request, env }) {
-    await countWrite(request, env)
+    await countForNetwork(env.RUN_LIMIT, request, env)
     const { game } = await readBody(request, ['game'])
     if (typeof game !== 'string') refuse('bad_request')
     if (!Object.hasOwn(games, game)) refuse('not_found')
@@ -170,6 +180,7 @@ export function createApp({ now = Date.now } = {}) {
   async function getOwnRow({ request, env, url, params: [game, id] }) {
     const board = boardFor(env, game, id)
     const wanted = period(url)
+    await countForNetwork(env.NET_LIMIT, request, env)
     const store = createStore(env.DB)
     const person = await store.findPlayer(await requirePlayer(request))
     const standing = person && (await store.standing({ board, period: wanted, playerId: person.id, now: now() }))

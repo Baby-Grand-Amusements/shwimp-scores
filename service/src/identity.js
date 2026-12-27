@@ -51,11 +51,16 @@ const system = (userAgent) =>
     ['linux', /Linux/]
   ])
 
-export async function connectionHash(secret, { ip, userAgent }) {
+const keyedHash = async (secret, text) =>
+  toHex(await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(text)))
+
+export function connectionHash(secret, { ip, userAgent }) {
   const agent = userAgent ?? ''
-  const text = `connection:${network(ip)}|${browser(agent)}|${system(agent)}`
-  return toHex(await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(text)))
+  return keyedHash(secret, `connection:${network(ip)}|${browser(agent)}|${system(agent)}`)
 }
+
+// Only for counting requests, never stored. The caller picks their browser name, but not their address.
+export const networkHash = (secret, ip) => keyedHash(secret, `network:${network(ip)}`)
 
 export async function issueTicket(secret, { game, now }) {
   const body = toBase64Url(encoder.encode(JSON.stringify({ v: 1, id: randomHex(16), g: game, t: now })))

@@ -1,7 +1,19 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Miniflare } from 'miniflare'
 import { migrate, workerOptions } from './d1.js'
+
+// The limits that "npm run dev" uses. ops.test.js checks that the live ones are the same.
+export const LIMITS = JSON.parse(
+  readFileSync(new URL('../../service/wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+).ratelimits
+
+// The local rate limiter starts afresh on every clock minute, so a test that counts needs to fit in one.
+export async function withinOneMinute(seconds) {
+  const left = 60_000 - (Date.now() % 60_000)
+  if (left < seconds * 1000) await new Promise((resolve) => setTimeout(resolve, left + 50))
+}
 
 let bundle
 
@@ -17,15 +29,16 @@ async function script() {
 // now: a fixed start time. Without it the real clock is used. advance() moves either one.
 export async function startService({ now, dev = true, migrated = true, limits = true, secret = 'test-secret' } = {}) {
   const logs = []
-  const limiter = (limit, namespace) => ({ type: 'rate-limit', namespace, simple: { limit: limits ? limit : 1_000_000, period: 60 } })
+  const limiters = LIMITS.map(({ name, namespace_id: namespace, simple }) => [
+    name, { type: 'rate-limit', namespace, simple: limits ? simple : { ...simple, limit: 1_000_000 } }
+  ])
   const text = (value) => ({ type: 'text', value })
   const miniflare = new Miniflare({
     ...workerOptions({
       script: await script(),
       env: {
         DB: { type: 'd1', id: 'test' },
-        PLAYER_LIMIT: limiter(12, '1'),
-        CONN_LIMIT: limiter(60, '2'),
+        ...Object.fromEntries(limiters),
         ...(secret && { SIGNING_SECRET: text(secret) }),
         ...(dev && { DEV: text('1') })
       },

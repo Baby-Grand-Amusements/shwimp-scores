@@ -48,6 +48,9 @@ resource "cloudflare_workers_script" "scores" {
       type = "secret_text"
       text = random_password.signing.result
     },
+    # Requests a minute, counted at each Cloudflare location: writes for each player, writes for each
+    # connection (network, browser and system), everything that uses the database for each network,
+    # and new runs for each network. Keep service/wrangler.jsonc the same.
     {
       name         = "PLAYER_LIMIT"
       type         = "ratelimit"
@@ -58,7 +61,19 @@ resource "cloudflare_workers_script" "scores" {
       name         = "CONN_LIMIT"
       type         = "ratelimit"
       namespace_id = "1002"
-      simple       = { limit = 60, period = 60 }
+      simple       = { limit = 120, period = 60 }
+    },
+    {
+      name         = "NET_LIMIT"
+      type         = "ratelimit"
+      namespace_id = "1003"
+      simple       = { limit = 300, period = 60 }
+    },
+    {
+      name         = "RUN_LIMIT"
+      type         = "ratelimit"
+      namespace_id = "1004"
+      simple       = { limit = 600, period = 60 }
     },
   ]
 }
