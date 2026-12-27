@@ -135,7 +135,7 @@ Also in `boards.test.js`: every board has a unique lowercase-hyphen id, `min < m
 
 ```js
 test('handles', () => {
-  for (const h of ['Dylan', 'noodle_boss', 'Al', 'xX-Cat-Xx', 'player 123456', 'Scunthorpe'])
+  for (const h of ['Robin', 'noodle_boss', 'Al', 'xX-Cat-Xx', 'player 123456', 'Scunthorpe'])
     assert.equal(cleanHandle(h).ok, true, h)
   assert.deepEqual(cleanHandle('  Tuna   Queen '), { ok: true, handle: 'Tuna Queen', fold: 'tuna queen' })
   for (const h of ['', 'a', '1234', 'x'.repeat(17), 'cat1234567', '<b>hi</b>', 'a.com', 'Дилан', 'cat\u200bnip', 'admin', null, 7])

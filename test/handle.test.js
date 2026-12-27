@@ -6,7 +6,7 @@ import { cleanHandle } from '../service/src/handle.js'
 const list = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'))
 
 test('handles', () => {
-  for (const h of ['Dylan', 'noodle_boss', 'Al', 'xX-Cat-Xx', 'player 123456', 'Scunthorpe', 'x'.repeat(16)])
+  for (const h of ['Robin', 'noodle_boss', 'Al', 'xX-Cat-Xx', 'player 123456', 'Scunthorpe', 'x'.repeat(16)])
     assert.equal(cleanHandle(h).ok, true, h)
   assert.deepEqual(cleanHandle('  Tuna   Queen '), { ok: true, handle: 'Tuna Queen', fold: 'tuna queen' })
   for (const h of ['', 'a', '1234', 'x'.repeat(17), 'cat1234567', '<b>hi</b>', 'a.com', 'Дилан', 'cat\u200bnip', 'tuna\nqueen', null, 7, {}, undefined])
@@ -14,8 +14,9 @@ test('handles', () => {
 })
 
 test('names that sound official are refused as whole handles only', () => {
-  for (const h of ['admin', 'Admin', 'ad min', 'MODERATOR', 'mod', '_mod_']) assert.equal(cleanHandle(h).ok, false, h)
-  for (const h of ['modest', 'Admiral']) assert.equal(cleanHandle(h).ok, true, h)
+  for (const h of ['admin', 'Admin', 'ad min', 'MODERATOR', 'mod', '_mod_', 'Adm1n', 'The Admin', 'administrator', 'owner', 'staff', 'Official', 'dills122', 'Shwimp Dev'])
+    assert.equal(cleanHandle(h).ok, false, h)
+  for (const h of ['modest', 'Admiral', 'Theodora', 'Shwimp', 'Shwimp Fan', 'Downer']) assert.equal(cleanHandle(h).ok, true, h)
 })
 
 test('a refusal gives no reason', () => {

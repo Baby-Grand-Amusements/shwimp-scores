@@ -205,6 +205,15 @@ test('two visible rows with the same handle get tags; a single one doesn’t', a
   assert.match(names[2], /^ann #[0-9A-F]{3} you$/)
 })
 
+test('a name that means something in JavaScript gets a tag too', async (t) => {
+  const { play, name, rows, rival } = await setup(t)
+  await rival('constructor', 900)
+  await play({ points: 500 })
+  await name('constructor')
+  await has(rows, 'you')
+  for (const [, handle] of await cells(rows)) assert.match(handle, /^constructor #[0-9A-F]{3}/)
+})
+
 test('a refused handle shows “Try a different name.” and keeps the text', async (t) => {
   const { play, input, button, entry } = await setup(t)
   await play({ points: 500 })

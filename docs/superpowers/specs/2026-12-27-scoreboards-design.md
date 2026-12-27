@@ -111,7 +111,7 @@ Frost Fair, Parasol and Slack Water get boards if they are published.
 - No more than six digits in total, to keep phone numbers out. **(my call)**
 - The form says: "Everyone can see this. Don't use your full name."
 - The server checks for profanity with the `obscenity` package plus our own block and allow lists. A refused handle gets "Try a different name," with no explanation of what matched.
-- Handles aren't unique. If two rows in view share one, each gets a short tag, such as `Dylan #4F2`.
+- Handles aren't unique. If two rows in view share one, each gets a short tag, such as `Robin #4F2`.
 - Players can change their handle at any time, and the new one shows on all their rows.
 
 **Connection details.** The server combines the network address (the /64 for IPv6), browser family and operating system into a keyed hash. Raw addresses are never stored or logged. Hashes are deleted after 30 days. They do three things:
@@ -121,7 +121,7 @@ Frost Fair, Parasol and Slack Water get boards if they are published.
 3. **Reconnect a returning player. (my call)** If a brand-new browser ID picks a handle that already belongs to a player seen on the same connection hash in the last 30 days, it joins that player instead of creating a second row. This is the main cure for duplicates after clearing browser data.
    - It is decided once, when the first handle is chosen.
    - A joined browser can add scores but can't rename or delete the original player. If it changes its handle, it becomes a new player from then on.
-   - Known cost: two people named "Alex" on identical school laptops would share a row. Someone on the same network and browser type who copies a name from the board could also post under it. They could only improve its score, and `hide` undoes that. This is accepted because the owner asked for the best effort at cutting duplicates.
+   - Known cost: two people named "Alex" on identical school laptops would share a row. Someone on the same network and browser type who copies a name from the board could also post under it. `hide` takes those scores away again, but a best remembers only the last ten it replaced, so more fakes than that lose the real one. Pages without an address (origin `null`) never reconnect, because any website can make one. This is accepted because the owner asked for the best effort at cutting duplicates.
 
 **Sharing a computer. (my call)** Changing a handle renames the current player's rows, so a sibling typing their own name would take over the first person's scores. The form therefore offers "Someone else playing?", which starts a new player and leaves the old rows alone. The browser remembers up to five players and can switch between them. A player added this way never goes through reconnecting if the handle belongs to another player on the same browser; it is a separate person.
 
@@ -172,8 +172,8 @@ scores.best('cart-attack')                                 // local best, works 
 ```
 CART ATTACK        Today | Week | All time
  1  noodle_boss      24,150
- 2  Dylan            21,900
- 3  Dylan #4F2       18,450   ← you
+ 2  Robin            21,900
+ 3  Robin #4F2       18,450   ← you
 ```
 
 - Both use shadow DOM so game styles don't leak in. Games restyle them with CSS variables (colors, font, radius, spacing) and `::part()` for anything deeper. The defaults are plain and readable.

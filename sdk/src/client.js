@@ -40,8 +40,9 @@ export function createScores({
   now = Date.now
 }) {
   const store = safeStorage(() => storage ?? globalThis.localStorage)
-  const request = createApi({ url, fetch })
   const known = Object.prototype.hasOwnProperty.call(boards, game) ? boards[game] : []
+  // The service would only refuse a game it doesn't know.
+  const request = known.length > 0 ? createApi({ url, fetch }) : async () => ({ ok: false, error: 'offline' })
   const boardOf = (id) => known.find((board) => board.id === id)
   const scores = new EventTarget()
   const pollers = new Map()

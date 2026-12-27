@@ -4,6 +4,7 @@ import { boardKey, periodKeys, sortValue } from './rules.js'
 const DAY = 86_400_000
 const RECONNECT_MS = 30 * DAY
 const NEW_PLAYERS_A_DAY = 8
+const SAME_NAME = 200
 
 const PERIODS = ['today', 'week', 'all']
 
@@ -55,16 +56,19 @@ export function createStore(db) {
     sql(
       `INSERT INTO people (id, handle, fold, owner_key, conn, created_at, flagged)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-         (SELECT count(*) FROM people WHERE conn = ?5 AND created_at > ?6 - ${DAY}) >= ${NEW_PLAYERS_A_DAY})`,
+         (SELECT count(*) FROM (SELECT 1 FROM people WHERE conn = ?5 AND created_at > ?6 - ${DAY} LIMIT ${NEW_PLAYERS_A_DAY})) >= ${NEW_PLAYERS_A_DAY})`,
       id, handle, fold, keyHash, conn, now
     )
 
   // Someone who cleared their browser data and typed the same handle from the same connection.
+  // D1 bills by rows read, so this looks at a set number of players with that name, not at everyone
+  // who ever used the connection.
   const returning = ({ fold, conn, now }) =>
     sql(
-      `SELECT p.id FROM connections c JOIN people p ON p.id = c.person_id
-       WHERE c.conn = ? AND c.seen_at >= ? AND p.fold = ? ORDER BY c.seen_at DESC LIMIT 1`,
-      conn, now - RECONNECT_MS, fold
+      `SELECT p.id FROM (SELECT id FROM people WHERE fold = ? LIMIT ${SAME_NAME}) p
+       CROSS JOIN connections c ON c.person_id = p.id AND c.conn = ?
+       WHERE c.seen_at >= ? ORDER BY c.seen_at DESC LIMIT 1`,
+      fold, conn, now - RECONNECT_MS
     ).first()
 
   async function setHandle(request) {

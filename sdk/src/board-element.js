@@ -120,15 +120,15 @@ export const boardElement = (create) =>
       const shown = rows.map((row) => ({ ...row, me: row.id === player?.id }))
       if (player && me && !shown.some((row) => row.me)) shown.push({ ...player, ...me, me: true, apart: shown.length > 0 })
 
-      const uses = {}
+      const uses = new Map() // not an object: a player may be called "constructor"
       const fold = ({ handle }) => handle.toLowerCase()
-      for (const row of shown) uses[fold(row)] = (uses[fold(row)] || 0) + 1
+      for (const row of shown) uses.set(fold(row), (uses.get(fold(row)) ?? 0) + 1)
 
       const lines = shown.map(({ me, apart, ...row }) => ({
         me,
         apart,
         rank: rankText(row.rank),
-        name: uses[fold(row)] > 1 ? `${row.handle} #${row.tag}` : row.handle,
+        name: uses.get(fold(row)) > 1 ? `${row.handle} #${row.tag}` : row.handle,
         value: scores.format(this.#id, row.value)
       }))
       const best = scores.best(this.#id)

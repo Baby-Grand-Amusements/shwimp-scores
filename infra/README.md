@@ -1,6 +1,8 @@
 # Deploying
 
-Run everything from the repository root, on your own computer. The OpenTofu state is created there on the first deploy, and losing it means importing every resource by hand.
+Run everything from the repository root, on your own computer. **Never check out or run someone else's branch in that folder:** its tests and build would run beside your token and the state file. Review it on GitHub, or in another copy without them. Changing the live service only works from committed code that is on `main`.
+
+The OpenTofu state is created there on the first deploy, and losing it means importing every resource by hand.
 
 You need Node.js 22.19 or newer and OpenTofu 1.8 or newer.
 
@@ -54,24 +56,18 @@ To undo damage to the data, use D1's Time Travel in the Cloudflare dashboard or 
 
 ## The free plan's daily limits
 
-These are shared with everything else in the account, including `shwimp.dev`, and reset at midnight UTC.
+These are shared with everything else in the account, and reset at midnight UTC.
 
 | Limit | What uses it |
 |---|---|
 | 100,000 requests | Every request, even one the Worker refuses. An open board makes about 120 an hour |
-| 5 million database rows read | Working out ranks. One post to one board reads up to about 3,000 rows, once 1,000 players are ahead in every period. That is about 1,600 such posts a day |
+| 5 million database rows read | Working out ranks, and a few hundred for a new player with a popular name. One post to one board reads up to about 3,000 rows, once 1,000 players are ahead in every period. That is about 1,600 such posts a day |
 | 100,000 database rows written | Up to about 14 for each post to one board, so about 7,000 posts a day |
 
-If one runs out, games fall back to local bests until the reset. Shwimp Rewind shows its "asleep" message if the requests run out, and its own database stops answering if the rows do. Cloudflare's dashboard shows how much of each is used. If ordinary play gets close, move to the paid plan.
+If one runs out, games fall back to local bests until the reset. Anything else in the account that uses a Worker or D1 stops too. Cloudflare's dashboard shows how much of each is used. If ordinary play gets close, move to the paid plan.
 
 ## If someone floods it
 
 The Worker slows down players, connections and networks that send too much, but one steady script can still use up a day's allowance.
 
-To stop most of a flood before it counts, widen the zone's one rate-limit rule. It lives in the `shwimp.dev` repository, in `infra/ratelimit.tf`:
-
-```hcl
-expression = "(http.request.uri.path eq \"/api/shwimp\") or (http.host eq \"scores.shwimp.dev\")"
-```
-
-Apply it from that repository, and take it out again when the flood is over. The rule allows 30 requests in 10 seconds from each address, so it can block a full classroom too. After that, the options are the paid plan or a separate account.
+To stop most of a flood before it counts, add a rate-limiting rule for the service's address to the zone, and take it out again when the flood is over. A strict one can block a full classroom too. After that, the options are the paid plan or a separate account.

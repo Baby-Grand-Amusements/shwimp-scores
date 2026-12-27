@@ -4,6 +4,20 @@
   "description": "Shared public scoreboards for small browser games: a browser library, two restylable components and a Cloudflare service.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dills122/shwimp-scores.git"
+  },
+  "homepage": "https://github.com/dills122/shwimp-scores#readme",
+  "bugs": "https://github.com/dills122/shwimp-scores/issues",
+  "keywords": [
+    "leaderboard",
+    "highscore",
+    "scoreboard",
+    "browser-game",
+    "web-components",
+    "cloudflare-workers"
+  ],
   "engines": {
     "node": ">=22.19"
   },
