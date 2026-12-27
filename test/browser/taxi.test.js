@@ -208,6 +208,40 @@ test('everything is in place when the win panel appears, even on a slow connecti
   assert.match(second[0], /1,730.*Coins: #1 today/s)
 })
 
+test('the whole win panel appears at once, and nothing of it shows during the cheering', async (t) => {
+  const { page, state, ride, name, button } = await setup(t)
+  await page.evaluate(() => {
+    const parts = {
+      backdrop: () => document.getElementById('overlay'),
+      panel: () => document.querySelector('.panel'),
+      result: () => document.getElementById('card'),
+      switch: () => document.querySelector('.boards'),
+      entry: () => document.querySelector('score-entry').shadowRoot.querySelector('.box'),
+      board: () => document.querySelector('score-board').shadowRoot.querySelector('.box')
+    }
+    window.looks = []
+    const frame = () => {
+      const seen = Object.keys(parts).filter((name) => parts[name]().checkVisibility({ visibilityProperty: true }))
+      const look = `${mode}: ${seen.join(' ') || 'nothing'}`
+      if (look !== window.looks.at(-1)) window.looks.push(look)
+      requestAnimationFrame(frame)
+    }
+    frame()
+  })
+  const looks = () => page.evaluate(() => window.looks)
+  const expected = ['ready: nothing', 'play: nothing', 'finish: nothing', 'won: backdrop panel result switch entry board']
+  await ride(38)
+  await page.waitForTimeout(100)
+  assert.deepEqual(await looks(), expected)
+  await name('Ann')
+  state.delay = 250 // and again for a player with a name, on a slow connection
+  await button('Play again').click()
+  await page.waitForTimeout(50)
+  await ride(36)
+  await page.waitForTimeout(600)
+  assert.deepEqual(await looks(), [...expected, ...expected])
+})
+
 test('nothing on the win panel moves when the board changes', async (t) => {
   const { page, state, ride, name, rows, button } = await setup(t)
   await ride(38)
