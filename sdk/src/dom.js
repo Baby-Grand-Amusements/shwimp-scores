@@ -16,6 +16,22 @@ export function h(name, props = {}, ...children) {
   return element
 }
 
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export function fade(element, from = 0, to = 1) {
+  return still() ? null : element.animate({ opacity: [from, to] }, { duration: 140, easing: 'ease-out' })
+}
+
+// Makes a change, then lets the box grow or shrink to its new height instead of jumping there.
+export function glide(box, change) {
+  const { height: before } = getComputedStyle(box)
+  box.getAnimations().forEach((animation) => animation.cancel())
+  change()
+  const { height: after } = getComputedStyle(box)
+  if (before === after || after === 'auto' || before === 'auto' || still()) return
+  box.animate({ height: [before, after], overflow: ['clip', 'clip'] }, { duration: 180, easing: 'ease-out' })
+}
+
 // Most games listen for keys and taps on the window. Anything meant for the scores stops here.
 // Releases of a tap are let through, so a game never thinks a finger is still down.
 const OURS = ['keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'click']

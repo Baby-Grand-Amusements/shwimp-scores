@@ -12,6 +12,7 @@ const BEST = 'shwimp-scores:v1:best:'
 const MOST_PLAYERS = 5
 const MOST_WAITING = 20
 const TICKET_MS = 5000
+const KEEP_MS = 300_000
 
 // The only answers that end a saved run. Anything else might work later, and the device's
 // clock is never trusted to say a run is too old.
@@ -44,6 +45,7 @@ export function createScores({
   const boardOf = (id) => known.find((board) => board.id === id)
   const scores = new EventTarget()
   const pollers = new Map()
+  const kept = new Map() // the last answers for boards that nobody is watching now
   const posting = new Map() // ticket id → its request, while one is on the way
 
   let latest = null
@@ -54,8 +56,10 @@ export function createScores({
   if (known.length === 0) console.warn(`ShwimpScores has no boards for "${game}". Scores stay on this device.`)
 
   const changed = () => scores.dispatchEvent(new Event('change'))
+  let shown // the run that "latest" is about
   function show(result) {
-    if (result?.status === 'sending' && latest?.status === 'sending') return
+    if (shown === newest && result?.status === 'sending' && latest?.status === 'sending') return
+    shown = newest
     latest = result
     changed()
   }
@@ -318,8 +322,11 @@ export function createScores({
       let meFor
       let wanted = 0 // goes up each time the row may have changed, even while a request is on its way
       let had = -1
+      const before = kept.get(name)
+      kept.delete(name)
       const poller = createPoller({
         now,
+        kept: before && now() - before.loadedAt < KEEP_MS ? before : undefined,
         load: async () => {
           const player = activePlayer()?.id ?? null
           const asking = wanted
@@ -346,11 +353,15 @@ export function createScores({
     const poller = pollers.get(name)
     poller.add(callback)
     return () => {
-      if (pollers.get(name) === poller && !poller.remove(callback)) pollers.delete(name)
+      if (pollers.get(name) !== poller || poller.remove(callback)) return
+      pollers.delete(name)
+      const last = poller.keep()
+      if (last) kept.set(name, last)
     }
   }
 
   function refreshBoards(ids) {
+    for (const name of kept.keys()) if (!ids || ids.includes(JSON.parse(name)[0])) kept.delete(name)
     for (const poller of pollers.values()) if (!ids || ids.includes(poller.id)) poller.ask()
   }
   function playersChanged() {

@@ -66,6 +66,8 @@ Set CSS variables on `score-board` and `score-entry`:
 | `--score-accent`, `--score-on-accent` | blue, white |
 | `--score-radius`, `--score-gap` | `8px`, `12px` |
 
+A board keeps the height of its `rows` from the start, so nothing around it moves as scores load or the tabs change. Animations are left out for people who ask their device for less motion.
+
 For anything else, use `::part()` with `title`, `tabs`, `tab`, `row`, `me`, `rank`, `name`, `value`, `message`, `form`, `input`, `button` or `link`. The demo page has three themes to copy from.
 
 Typing, clicking and tapping inside the components don't reach a game that listens on `window` or `document` in the usual way, so entering a name can't restart it. Two things still get through: listeners added with `capture: true`, and the end of a tap (`pointerup`, `mouseup`, `touchend`). Check that the game doesn't restart on those.
