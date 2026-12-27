@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" class="plain">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shwimp-scores demo</title>
+<!-- Build it with "npm run build", then "npm run dev" serves this page and the service. -->
+<script src="../dist/shwimp-scores.dev.js"></script>
+<script>
+  // Before the components appear, so that they use the local service too.
+  const scores = ShwimpScores.create({ game: 'demo', url: 'http://127.0.0.1:8787' })
+</script>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 24px 16px 48px; font: 16px/1.5 system-ui, sans-serif; color: #1c1c1f; background: #f3f3f6 }
+  main { max-width: 960px; margin: 0 auto; display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start }
+  header, .wide { grid-column: 1 / -1 }
+  h1 { margin: 0; font-size: 28px; line-height: 1.2 }
+  header p { margin: 4px 0 0; max-width: 62ch }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end }
+  .controls label { display: grid; gap: 4px; font-size: 14px }
+  .controls select, .controls input, .controls button { font: inherit; padding: 8px 12px; min-height: 42px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px }
+  .controls select option { color: #1c1c1f }
+  .controls input { width: 9em }
+  .controls button { cursor: pointer }
+  .stack { display: grid; gap: 12px }
+  output { font-size: 14px }
+
+  /* Neon arcade: variables only. */
+  .neon body { color: #e8f6ff; background: #0b0820 }
+  .neon score-board, .neon score-entry {
+    --score-font: "Avenir Next Condensed", "Arial Narrow", sans-serif; --score-size: 18px;
+    --score-text: #e8f6ff; --score-muted: #9fb2d8; --score-surface: #150f38;
+    --score-accent: #3df2ff; --score-on-accent: #0b0820; --score-line: #4a3aa0; --score-radius: 14px; --score-gap: 16px;
+  }
+  .neon score-board::part(title) { color: #ff6ad5; text-transform: uppercase; letter-spacing: 2px }
+  .neon score-board::part(me) { background: #2a1d66 }
+
+  /* Pixel: variables and parts. */
+  .pixel body { color: #20351b; background: #c4d6a0; font-family: ui-monospace, Menlo, Consolas, monospace }
+  .pixel score-board, .pixel score-entry {
+    --score-font: ui-monospace, Menlo, Consolas, monospace; --score-size: 15px;
+    --score-text: #20351b; --score-muted: #42592f; --score-surface: #dbe8bd;
+    --score-accent: #2f5a24; --score-on-accent: #f3fadf; --score-line: #7f9a5f; --score-radius: 0px; --score-gap: 12px;
+    border: 4px solid #20351b;
+  }
+  .pixel score-board::part(title) { text-transform: uppercase }
+  .pixel score-board::part(value) { font-weight: 700 }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>shwimp-scores demo</h1>
+    <p>Finish a run to post a score. Open a second tab, block the network or stop the service to see how it copes.</p>
+  </header>
+
+  <form class="controls wide" id="game">
+    <label>Theme
+      <select id="theme">
+        <option value="plain">Plain</option>
+        <option value="neon">Neon arcade</option>
+        <option value="pixel">Pixel</option>
+      </select>
+    </label>
+    <label>Board <select id="board"></select></label>
+    <label>Score <input id="score" type="number" step="1" value="500" required></label>
+    <button>Finish a run</button>
+    <output id="heard" aria-live="off">The game has heard no keys.</output>
+  </form>
+
+  <div class="stack">
+    <score-entry game="demo"></score-entry>
+  </div>
+  <score-board game="demo" board="points"></score-board>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id)
+  const boards = { points: 500, time: 60000, cash: 120, count: 7, stage: 1, endless: 400 }
+  for (const id of Object.keys(boards)) byId('board').add(new Option(scores.info(id).name, id))
+  byId('board').addEventListener('change', () => {
+    byId('score').value = boards[byId('board').value]
+    document.querySelector('score-board').setAttribute('board', byId('board').value)
+  })
+  byId('theme').addEventListener('change', () => { document.documentElement.className = byId('theme').value })
+
+  let run = scores.start()
+  byId('game').addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const ended = run
+    run = scores.start()
+    await ended.finish({ [byId('board').value]: Number(byId('score').value) })
+  })
+
+  // Games listen on the window like this. Typing a handle should never show up here.
+  let keys = 0
+  addEventListener('keydown', (event) => { byId('heard').textContent = `The game has heard ${++keys} keys. Last: ${event.key}` })
+</script>
+</body>
+</html>

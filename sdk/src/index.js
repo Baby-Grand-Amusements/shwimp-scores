@@ -1,4 +1,6 @@
+import { boardElement } from './board-element.js'
 import { createScores } from './client.js'
+import { entryElement } from './entry-element.js'
 
 const made = new Map()
 
@@ -6,4 +8,10 @@ const made = new Map()
 export function create({ game, ...options } = {}) {
   if (!made.has(game)) made.set(game, createScores({ game, ...options }))
   return made.get(game)
+}
+
+const registry = globalThis.customElements
+if (registry && !registry.get('score-board')) {
+  registry.define('score-board', boardElement(create))
+  registry.define('score-entry', entryElement(create))
 }

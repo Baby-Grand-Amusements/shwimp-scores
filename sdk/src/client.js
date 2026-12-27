@@ -87,11 +87,11 @@ export function createScores({
     const players = readPlayers()
     return players.active ?? addPlayer(players)
   }
-  function describe(key, { id, handle, tag }) {
+  function describe(key, { id, handle, tag, joined }) {
     const players = readPlayers()
     const player = players.list.find((entry) => entry.key === key)
     if (!player) return
-    Object.assign(player, { id, handle, tag })
+    Object.assign(player, { id, handle, tag, joined })
     while (players.list.length > MOST_PLAYERS) {
       const idle = players.list.filter((entry) => entry !== players.active)
       const oldest = idle.reduce((a, b) => ((b.used || 0) < (a.used || 0) ? b : a))
@@ -269,7 +269,8 @@ export function createScores({
     for (const { id, run } of waiting()) if (run.key === player.key) dropRun(id)
     latest = null
     playersChanged()
-    return { ok: true }
+    // A browser that joined an existing player can't delete them, only let go of them.
+    return player.joined ? { ok: true, detached: true } : { ok: true }
   }
 
   // The player would rather keep the last run on this device.
@@ -303,15 +304,18 @@ export function createScores({
       // The player's own row is only asked for when the board opens, they post, or they change.
       let me = null
       let meFor
+      let wanted = 0 // goes up each time the row may have changed, even while a request is on its way
+      let had = -1
       const poller = createPoller({
         now,
         load: async () => {
           const player = activePlayer()?.id ?? null
-          const own = meFor !== player
+          const asking = wanted
+          const own = meFor !== player || had !== asking
           const { rows, me: mine, offline, sure } = await loadBoard(id, { period, limit }, own)
           if (own && !offline) {
             me = mine
-            if (sure) meFor = player
+            if (sure) [meFor, had] = [player, asking]
           }
           const row = rows.find((entry) => entry.id === player)
           if (player && row) me = { rank: row.rank, value: row.value }
@@ -322,7 +326,7 @@ export function createScores({
         ...poller,
         id,
         ask() {
-          meFor = undefined
+          wanted++
           poller.refresh()
         }
       })
