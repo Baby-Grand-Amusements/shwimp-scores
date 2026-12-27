@@ -57,6 +57,17 @@ test('keys typed in the handle box never reach window: r, w, Space, Enter, Escap
   assert.deepEqual(await heard(page), [])
 })
 
+test('typing a name is not taken for one of the page\'s own settings', async (t) => {
+  const { page, play, input } = await setup(t)
+  await play({ points: 500 })
+  await page.evaluate(() => {
+    window.changed = 0 // the way a panel listens to every slider inside it
+    document.body.addEventListener('input', () => window.changed++)
+  })
+  await input.pressSequentially('Ann')
+  assert.equal(await page.evaluate(() => window.changed), 0)
+})
+
 test('holding Enter to save does not leak repeats once the form closes', async (t) => {
   const { page, play, input, status } = await setup(t)
   await play({ points: 500 })

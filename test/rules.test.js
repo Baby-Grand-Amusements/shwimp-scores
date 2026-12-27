@@ -52,3 +52,34 @@ test('the fastest ride Snow Taxi allows is posted', () => {
   assert.equal(checkScore(getBoard('shwimps-snow-taxi', 'coins'), 2_196, 6_350), null)
   assert.ok(taxiTime.min <= 5_500) // the library doesn't send anything below this
 })
+
+test('a slow ride in Snow Taxi keeps its coins, however long it took', () => {
+  const ride = 86_000_000 // just under a day, when its ticket ends
+  assert.equal(checkScore(taxiTime, ride, ride), null)
+})
+
+test('the best and worst shifts Midnight Bakery allows are posted', () => {
+  // Every treat on a royal or double tray, all the yarn, every jam jumped, and the full speed bonus.
+  // Walking from the ovens to the tables and back six times takes longer than this.
+  assert.equal(checkScore(getBoard('shwimps-midnight-bakery', 'cozy'), 2_825, 6_000), null)
+  assert.equal(checkScore(getBoard('shwimps-midnight-bakery', 'rush'), 3_550, 8_000), null)
+  assert.equal(checkScore(getBoard('shwimps-midnight-bakery', 'cozy'), 780, 7_200_000), null)
+  assert.equal(checkScore(getBoard('shwimps-midnight-bakery', 'cozy'), 60_000, 60_000), 'out_of_range')
+})
+
+test('the fastest scoring Pulse Drive allows is posted', () => {
+  // A bot that can't be hit, over 1, 10 and 40 minutes of the real game.
+  const drive = getBoard('pulse-drive', 'score')
+  for (const [minutes, score] of [[1, 261_780], [10, 5_625_680], [40, 42_434_780]])
+    assert.equal(checkScore(drive, score * 1.5, minutes * 60_000), null)
+  assert.equal(checkScore(drive, 65, 7_000), null) // one kill, then hit three times
+  assert.equal(checkScore(drive, 5_000_000, 60_000), 'too_fast')
+})
+
+test('every invoice Moving Company can write is posted', () => {
+  // The most and least each job can come to: nothing broken in no time, and everything broken with every window.
+  const jobs = { bungalow: [820, -845], loft: [1_280, -700], estate: [1_615, -480], arcade: [1_445, -565], observatory: [1_900, -420] }
+  for (const [id, invoices] of Object.entries(jobs))
+    for (const total of invoices) assert.equal(checkScore(getBoard('shwimps-moving-company', id), total, 9_000), null, `${id} ${total}`)
+  assert.equal(checkScore(getBoard('shwimps-moving-company', 'loft'), 10_000, 60_000), 'out_of_range')
+})
