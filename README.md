@@ -2,7 +2,7 @@
 
 Shared public scoreboards for the games: a small browser library, two restylable components, and a Cloudflare service.
 
-**Status: the service has been live at `https://scores.shwimp.dev` since 2026-12-27.** Midnight Zoomies and Snow Taxi both use it on their live pages. The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
+**Status: the service has been live at `https://scores.shwimp.dev` since 2026-12-27.** Midnight Zoomies, Snow Taxi, Pulse Drive, Midnight Bakery and Moving Company use it on their live pages. The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
 
 ## Try it
 
