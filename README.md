@@ -62,32 +62,36 @@ Set CSS variables on `score-board` and `score-entry`:
 
 For anything else, use `::part()` with `title`, `tabs`, `tab`, `row`, `me`, `rank`, `name`, `value`, `message`, `form`, `input`, `button` or `link`. The demo page has three themes to copy from.
 
-Keys and taps inside the components never reach the game, so typing a handle can't restart it.
+Typing, clicking and tapping inside the components don't reach a game that listens on `window` or `document` in the usual way, so entering a name can't restart it. Two things still get through: listeners added with `capture: true`, and the end of a tap (`pointerup`, `mouseup`, `touchend`). Check that the game doesn't restart on those.
 
 ## Moderate
 
 These use the live database and need `.env`, OpenTofu and the state file (see [infra/README.md](infra/README.md)). Add `--local` for the one behind `npm run dev`.
 
 ```bash
-npm run mod -- recent
+npm run mod -- top midnight-zoomies cart-attack
 ```
 
 | Command | Effect |
 |---|---|
+| `top <game> <board> [period]` | The 50 best on a board, with the ids the other commands need. The period is `all` (the default), `week` or `today` |
+| `find <name>` | Players with this anywhere in their name, and their all-time bests |
 | `recent`, `flagged` | The last 30 runs, from everyone or from flagged players |
-| `hide <run id>` | Takes one run off every board |
+| `hide <run id>` | Takes one run off every board and brings back the player's best before it |
 | `rename <player id> <handle>` | Gives a player another handle |
 | `block <player id>`, `unblock <player id>` | Hides or restores a player and everything they post |
 
 Anything that changes data shows what it will affect and asks first. Boards catch up within a minute.
 
-Hiding a run doesn't bring back the player's previous best. Their next score takes its place, even a lower one.
+When two players share a name, boards add a tag such as `#4F2`. It is the last three characters of the player id.
+
+Each best remembers the last ten it replaced, so several fake scores can be hidden in any order. If none are left, the player's next score takes the place, even a lower one. A real score posted while a higher fake was showing isn't kept.
 
 ## What is stored
 
 | Data | Kept for |
 |---|---|
-| Handle, and each player's all-time bests | Until they choose "Remove my scores" |
+| Handle, and each player's all-time bests with the ten before each | Until they choose "Remove my scores" |
 | Daily bests | 14 days |
 | Weekly bests | 8 weeks |
 | Runs, so that a ticket works once | 7 days |
