@@ -11,5 +11,8 @@
     "test": "node --test test/*.test.js",
     "test:browser": "node --test test/browser/*.test.js",
     "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "obscenity": "0.4.6"
   }
 }
