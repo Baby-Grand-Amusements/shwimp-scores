@@ -30,7 +30,8 @@ export async function openDemo(t, browser, address, { viewport, phone, live = SE
     ...(phone && { deviceScaleFactor: phone, isMobile: true, hasTouch: true })
   })
   context.setDefaultTimeout(5_000)
-  const state = { down: false, fail: null, delay: 0, requests: [], errors: [] } // fail: one path that is out of reach
+  context.setDefaultNavigationTimeout(30_000) // some games are large
+  const state = { down: false, fail: null, delay: 0, requests: [], answered: [], errors: [] } // fail: one path that is out of reach
   await prepare?.(context)
   await context.route(live, async (route) => {
     const request = route.request()
@@ -39,6 +40,7 @@ export async function openDemo(t, browser, address, { viewport, phone, live = SE
     if (state.down || new URL(request.url()).pathname === state.fail) return route.abort()
     try {
       await route.fulfill({ response: await route.fetch({ url: request.url().replace(live, `${service.url}/`) }) })
+      state.answered.push(`${request.method()} ${new URL(request.url()).pathname}`)
     } catch {
       // The page closed while the request was on its way.
     }
@@ -105,10 +107,11 @@ export async function openGame(t, browser, files, { viewport = { width: 1280, he
     mode: () => page.evaluate('mode'),
     // Does what begins a round, then waits until the round has its ticket.
     async begin(act) {
-      const before = count('POST /v1/runs')
+      const tickets = () => state.answered.filter((request) => request === 'POST /v1/runs').length
+      const before = tickets()
       await act()
-      for (let i = 0; i < 100 && !state.down && count('POST /v1/runs') === before; i++) await page.waitForTimeout(20)
-      if (!state.down) await page.waitForTimeout(100 + state.delay)
+      for (let i = 0; i < 250 && !state.down && tickets() === before; i++) await page.waitForTimeout(20)
+      if (!state.down) await page.waitForTimeout(50) // for the page to read it
     },
     async name(handle) {
       await entry.getByRole('textbox').fill(handle)

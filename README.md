@@ -24,7 +24,9 @@ npm run build         # dist/
 To test the copies inside the games as well, build the games and say where they are:
 
 ```bash
-ZOOMIES=../midnight-zoomies/dist/index.html TAXI=../shwimps-snow-taxi/dist/index.html npm run test:browser
+ZOOMIES=../midnight-zoomies/dist/index.html TAXI=../shwimps-snow-taxi/dist/index.html \
+PULSE=../pulse-drive/dist/index.html BAKERY=../shwimps-midnight-bakery/dist/index.html \
+MOVING=../shwimps-moving-company/dist/index.html npm run test:browser
 ```
 
 The browser tests use Playwright's Chromium if it is installed (`npx playwright install chromium`), and otherwise the Chrome on your computer.
