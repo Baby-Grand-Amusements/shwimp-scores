@@ -14,7 +14,10 @@ export const boardElement = (create) =>
     #spare = h('tfoot', { 'aria-hidden': 'true' }) // room for the rows that aren't there, so the board keeps its size
     #message = h('p', { class: 'quiet', part: 'message' })
     #tabs = Object.entries(PERIODS).map(([period, label]) =>
-      h('button', { type: 'button', class: 'tab', part: 'tab', onclick: () => this.setAttribute('period', period) }, label)
+      h('button', { type: 'button', class: 'tab', part: 'tab', onclick: (event) => {
+        this.setAttribute('period', period)
+        if (event.detail) event.currentTarget.blur() // clicked rather than pressed, so the keys go back to the game
+      } }, label)
     )
     #table = h('table', {}, this.#caption,
       h('thead', { class: 'sr' }, h('tr', {}, ...['Rank', 'Player', 'Score'].map((text) => h('th', { scope: 'col' }, text)))),

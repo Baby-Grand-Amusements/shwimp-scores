@@ -15,6 +15,8 @@ const PROBLEMS = {
   offline: NAPPING
 }
 
+const PRESSES = ['Enter', ' ']
+
 // <score-entry game="…"> shows how the last run did, and asks for a handle when one is needed.
 export const entryElement = (create) =>
   class extends Element {
@@ -93,9 +95,12 @@ export const entryElement = (create) =>
       if (!this.#box) {
         this.#box = attach(this)
         this.#box.append(this.#result, this.#form, this.#sure, this.#known)
-        this.addEventListener('keydown', (event) => this.#pressed.add(event.code))
-        this.addEventListener('keyup', (event) => {
-          this.#pressed.delete(event.code)
+        // Only the keys that press buttons. macOS never reports some releases, such as Caps Lock going
+        // on or a key let go while Command is down, and waiting for one would leave the form stuck.
+        this.addEventListener('keydown', ({ key }) => PRESSES.includes(key) && this.#pressed.add(key))
+        this.addEventListener('keyup', ({ key }) => {
+          if (key === 'Meta') this.#pressed.clear()
+          this.#pressed.delete(key)
           this.#letGo()
         })
         this.addEventListener('focusout', () => {
