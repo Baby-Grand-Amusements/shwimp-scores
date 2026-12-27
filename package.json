@@ -1,0 +1,15 @@
+{
+  "name": "shwimp-scores",
+  "version": "0.1.0",
+  "description": "Shared public scoreboards for small browser games: a browser library, two restylable components and a Cloudflare service.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:browser": "node --test test/browser/*.test.js",
+    "build": "node scripts/build.mjs"
+  }
+}
