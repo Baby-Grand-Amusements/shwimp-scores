@@ -19,8 +19,13 @@
   header p { margin: 4px 0 0; max-width: 62ch }
   .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end }
   .controls label { display: grid; gap: 4px; font-size: 14px }
-  .controls select, .controls input, .controls button { font: inherit; padding: 8px 12px; min-height: 42px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px }
-  .controls select option { color: #1c1c1f }
+  .controls select, .controls input, .controls button { font: inherit; font-size: 16px; padding: 8px 12px; min-height: 42px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px }
+  .controls :is(select, input, button):focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+  /* The browser's own arrow sits against the border and ignores padding, so the label draws one. */
+  .controls .pick { position: relative }
+  .controls select { appearance: none; -webkit-appearance: none; margin: 0; padding-right: 38px; cursor: pointer }
+  .controls select option { color: #1c1c1f; background: #fff }
+  .pick::after { content: ""; position: absolute; right: 16px; bottom: 18px; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none }
   .controls input { width: 9em }
   .controls button { cursor: pointer }
   .stack { display: grid; gap: 12px }
@@ -56,14 +61,14 @@
   </header>
 
   <form class="controls wide" id="game">
-    <label>Theme
+    <label class="pick">Theme
       <select id="theme">
         <option value="plain">Plain</option>
         <option value="neon">Neon arcade</option>
         <option value="pixel">Pixel</option>
       </select>
     </label>
-    <label>Board <select id="board"></select></label>
+    <label class="pick">Board <select id="board"></select></label>
     <label>Score <input id="score" type="number" step="1" value="500" required></label>
     <button>Finish a run</button>
     <output id="heard" aria-live="off">The game has heard no keys.</output>
