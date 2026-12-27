@@ -26,7 +26,7 @@ Copy `.env.example` to `.env` and fill in the token, the account ID and the zone
    npm run deploy
    ```
 
-   It runs the tests, builds, creates the database, creates the tables, then creates everything else and checks the result. OpenTofu asks twice before changing anything. Read each plan, then type `yes`.
+   It runs the tests, builds, creates the database, creates the tables, then creates everything else and checks the result. It stops to ask three times: OpenTofu before the database, Wrangler before the tables, and OpenTofu before the rest. Read each one before you say yes.
 3. Read the checks at the end. All four should pass. If **the rate limiter works** fails, the limiter isn't available on this plan. Don't connect a game until recent runs are counted in the database instead.
 4. Commit `infra/.terraform.lock.hcl`, which pins the provider versions.
 5. Back up the state (below).
@@ -47,18 +47,30 @@ Runs in progress at that moment stay on the players' devices, and returning play
 
 ## Roll back
 
-Check out the last good commit and run `npm run apply`, which uploads that version of the Worker. Migrations only ever add to the database, so an older Worker still runs against it.
+Check out the last good commit and run `npm run apply`, which uploads that version of the Worker. Migrations never remove data or columns, so an older Worker still runs against the database.
 
 To undo damage to the data, use D1's Time Travel in the Cloudflare dashboard or through Wrangler. It replaces the whole database with an earlier copy.
 
+## The free plan's daily limits
+
+These are shared with everything else in the account, including `shwimp.dev`, and reset at midnight UTC.
+
+| Limit | What uses it |
+|---|---|
+| 100,000 requests | Every request, even one the Worker refuses. An open board makes about 120 an hour |
+| 5 million database rows read | Working out ranks. One post to one board reads up to about 3,000 rows, once 1,000 players are ahead in every period. That is about 1,600 such posts a day |
+| 100,000 database rows written | Up to about 14 for each post to one board, so about 7,000 posts a day |
+
+If one runs out, games fall back to local bests until the reset. Shwimp Rewind shows its "asleep" message if the requests run out, and its own database stops answering if the rows do. Cloudflare's dashboard shows how much of each is used. If ordinary play gets close, move to the paid plan.
+
 ## If someone floods it
 
-The free plan's 100,000 daily requests are shared with `shwimp.dev`. Requests the Worker refuses still count. If the limit is reached, games fall back to local bests and Shwimp Rewind shows its "asleep" message until midnight UTC.
+The Worker slows down players, connections and networks that send too much, but one steady script can still use up a day's allowance.
 
-To stop a flood before it counts, widen the zone's one rate-limit rule. It lives in the `shwimp.dev` repository, in `infra/ratelimit.tf`:
+To stop most of a flood before it counts, widen the zone's one rate-limit rule. It lives in the `shwimp.dev` repository, in `infra/ratelimit.tf`:
 
 ```hcl
 expression = "(http.request.uri.path eq \"/api/shwimp\") or (http.host eq \"scores.shwimp.dev\")"
 ```
 
-Apply it from that repository. After that, the options are the paid plan or a separate account.
+Apply it from that repository, and take it out again when the flood is over. The rule allows 30 requests in 10 seconds from each address, so it can block a full classroom too. After that, the options are the paid plan or a separate account.
