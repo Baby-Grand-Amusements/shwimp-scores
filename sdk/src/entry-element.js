@@ -8,6 +8,13 @@ const REASONS = {
   bad_value: ''
 }
 
+const PROBLEMS = {
+  format: 'Use 2 to 16 letters from A to Z. Spaces, - and _ are fine, and up to 6 numbers.',
+  refused: 'Try a different name.',
+  slow_down: 'Wait a moment, then try again.',
+  offline: NAPPING
+}
+
 // <score-entry game="…"> shows how the last run did, and asks for a handle when one is needed.
 export const entryElement = (create) =>
   class extends Element {
@@ -18,10 +25,12 @@ export const entryElement = (create) =>
     #editing = false // the player asked to change their name
     #asking = false // "remove my scores" is waiting for an answer
     #saving = false
+    #undo = null // takes back "Someone else playing?" until they play or choose a name
     #note = '' // the last thing done here, shown until the next run
 
     #pressed = new Set()
     #released
+    #acting = false // a button was pressed with a key that is still down
 
     #result = h('p', { part: 'message', role: 'status', 'aria-live': 'polite' })
     #input = h('input', {
@@ -45,7 +54,7 @@ export const entryElement = (create) =>
     #sure = h('div', { class: 'sure', role: 'group', 'aria-label': 'Remove my scores' },
       h('p', {}, 'Remove your name and all your scores, from every game?'),
       h('div', { class: 'line' },
-        h('button', { type: 'button', class: 'main', part: 'button', onclick: () => this.#remove() }, 'Remove'),
+        h('button', { type: 'button', class: 'main', part: 'button', onclick: this.#onceUp(() => this.#remove()) }, 'Remove'),
         this.#link('Keep them', () => this.#leave())
       )
     )
@@ -55,12 +64,28 @@ export const entryElement = (create) =>
       this.#link('Someone else playing?', () => this.#newPlayer())
     )
     #onChange = () => {
-      if (this.#scores.latest?.status === 'sending') this.#note = ''
+      if (this.#scores.latest?.status === 'sending') {
+        this.#note = ''
+        this.#undo = null
+      }
       this.#render()
     }
 
-    #link(text, onclick) {
-      return h('button', { type: 'button', class: 'link', part: 'link', onclick }, text)
+    #link(text, act) {
+      return h('button', { type: 'button', class: 'link', part: 'link', onclick: this.#onceUp(act) }, text)
+    }
+    // Waits for the key that pressed a button. Taps go straight through, since phones only open
+    // the keyboard while a tap is being handled.
+    #onceUp(act) {
+      return async () => {
+        if (this.#acting) return
+        if (this.#pressed.size > 0) {
+          this.#acting = true
+          await this.#keysUp()
+          this.#acting = false
+        }
+        act()
+      }
     }
 
     connectedCallback() {
@@ -81,6 +106,8 @@ export const entryElement = (create) =>
     }
 
     disconnectedCallback() {
+      this.#pressed.clear()
+      this.#letGo()
       this.#scores?.removeEventListener('change', this.#onChange)
     }
 
@@ -98,15 +125,16 @@ export const entryElement = (create) =>
     #letGo() {
       if (this.#pressed.size === 0) this.#released?.()
     }
-    // Hiding the form while Enter is still down would send its repeats to the game.
+    // Hiding the form while Enter is still down would send its repeats and its release to the game.
     #keysUp() {
       return this.#pressed.size === 0 ? undefined : new Promise((resolve) => { this.#released = resolve })
     }
 
-    #update({ editing = false, asking = false, note = '' } = {}) {
+    #update({ editing = false, asking = false, note = '', undo = null } = {}) {
       this.#editing = editing
       this.#asking = asking
       this.#note = note
+      this.#undo = undo
       this.#problem.textContent = ''
       this.#render()
     }
@@ -128,7 +156,7 @@ export const entryElement = (create) =>
       // Emptied rather than hidden: screen readers only announce changes to text that is already there.
       this.#box.classList.toggle('empty', !text && !form && !this.#asking && !player)
 
-      this.#skip.textContent = player || latest?.status !== 'needs-handle' ? 'Cancel' : 'Skip'
+      this.#skip.textContent = player || this.#undo || latest?.status !== 'needs-handle' ? 'Cancel' : 'Skip'
       this.#someoneElse.hidden = this.#forget.hidden = !player
       const others = players.flatMap(({ handle, active }, index) => (handle && !active ? [{ handle, index }] : []))
       this.#others.hidden = others.length === 0
@@ -174,9 +202,9 @@ export const entryElement = (create) =>
     }
 
     #newPlayer() {
-      this.#scores.newPlayer()
+      const undo = this.#scores.newPlayer()
       this.#input.value = ''
-      this.#update({ editing: true })
+      this.#update({ editing: true, undo })
       this.#input.focus()
     }
 
@@ -186,8 +214,8 @@ export const entryElement = (create) =>
     }
 
     #leave() {
-      const { player } = this.#scores
-      if (!player) this.#scores.skip()
+      if (this.#undo) this.#undo()
+      else if (!this.#scores.player) this.#scores.skip()
       this.#update()
     }
 
@@ -202,8 +230,7 @@ export const entryElement = (create) =>
       this.#saving = false
       this.#save.removeAttribute('aria-disabled')
       if (ok) return this.#update()
-      this.#problem.textContent =
-        reason === 'refused' ? 'Try a different name.' : reason === 'slow_down' ? 'Wait a moment, then try again.' : NAPPING
+      this.#problem.textContent = PROBLEMS[reason]
     }
 
     async #remove() {

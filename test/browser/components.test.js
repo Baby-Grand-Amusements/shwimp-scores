@@ -70,6 +70,42 @@ test('holding Enter to save does not leak repeats once the form closes', async (
   assert.deepEqual(await heard(page), [])
 })
 
+test('holding Enter on any link in the form does not leak repeats or act twice', async (t) => {
+  const { page, play, name, input, button, entry, state } = await setup(t)
+  await play({ points: 500 })
+  await listen(page)
+  const hold = async (label) => {
+    await button(label).focus()
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(150) // long enough for the focus to move if the button is hidden too soon
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(150)
+    await page.keyboard.up('Enter')
+  }
+  await hold('Skip')
+  await input.waitFor({ state: 'hidden' })
+  assert.deepEqual(await heard(page), [], 'Skip')
+
+  await play({ points: 600 })
+  await name('Ann')
+  await page.evaluate(() => { window.heard = [] })
+  await hold('Someone else playing?')
+  await input.waitFor()
+  assert.equal(await entry.locator('#problem').innerText(), '') // the empty form was not sent
+  await hold('Cancel')
+  await has(entry, 'Playing as Ann')
+  await hold('Change name')
+  await hold('Remove my scores')
+  await hold('Keep them')
+  await has(entry, 'Playing as Ann')
+  await hold('Change name')
+  await hold('Remove my scores')
+  await hold('Remove')
+  await has(entry, 'Your scores are removed.')
+  assert.deepEqual(await heard(page), [])
+  assert.equal(state.requests.filter((request) => request === 'DELETE /v1/player').length, 1)
+})
+
 test('tapping the form does not count as tapping the game', async (t) => {
   const { page, play, input, button } = await setup(t)
   await play({ points: 500 })
@@ -146,6 +182,18 @@ test('a refused handle shows “Try a different name.” and keeps the text', as
   assert.ok(await input.isVisible())
 })
 
+test('a name with letters the board can’t show says which ones it can', async (t) => {
+  const { play, input, button, entry, state } = await setup(t)
+  await play({ points: 500 })
+  for (const name of ['José', 'x', '12345']) {
+    await input.fill(name)
+    await button('Save').click()
+    await has(entry.getByRole('status'), 'Use 2 to 16 letters from A to Z. Spaces, - and _ are fine, and up to 6 numbers.')
+    assert.equal(await input.inputValue(), name)
+  }
+  assert.ok(!state.requests.includes('PUT /v1/player'))
+})
+
 test('double-clicking Save sends one request', async (t) => {
   const { play, input, button, status, state } = await setup(t)
   await play({ points: 500 })
@@ -192,6 +240,44 @@ test('changing your mind about Someone else playing? goes back to the first play
   await has(entry, 'Playing as Ann')
   assert.equal(await page.evaluate(() => window.ShwimpScores.create({ game: 'demo' }).players.length), 1)
   assert.equal(state.requests.filter((request) => request === 'PUT /v1/player').length, 1)
+})
+
+test('Cancel after Someone else playing? brings the first player back, and their unsent run', async (t) => {
+  const { page, play, name, button, entry, input, status, rows, state } = await setup(t)
+  const people = () => page.evaluate(() => window.ShwimpScores.create({ game: 'demo' }).players)
+  await play({ points: 500 })
+  await name('Ann')
+  await button('Someone else playing?').click()
+  await button('Cancel').click()
+  await has(entry, 'Playing as Ann')
+  assert.ok(await input.isHidden())
+  assert.deepEqual(await people(), [{ handle: 'Ann', active: true }])
+
+  state.fail = '/v1/scores'
+  assert.equal((await play({ points: 900 })).status, 'local')
+  state.fail = null
+  await button('Someone else playing?').click()
+  await input.waitFor()
+  assert.ok(await button('Skip').isHidden())
+  await button('Cancel').click()
+  await has(entry, 'Playing as Ann')
+  await has(status, "You're #1 today")
+  await has(rows, '900')
+  assert.deepEqual(await cells(rows), [['1', 'Ann you', '900']])
+  assert.equal(state.requests.filter((request) => request === 'PUT /v1/player').length, 1)
+})
+
+test('once someone else has played, Skip keeps only their run off the board', async (t) => {
+  const { page, play, name, button, input, status, state } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await button('Someone else playing?').click()
+  await play({ points: 700 }) // played on without choosing a name
+  await button('Skip').click()
+  await input.waitFor({ state: 'hidden' })
+  await has(status, 'this device')
+  assert.equal(state.requests.filter((request) => request === 'POST /v1/scores').length, 1)
+  assert.equal(await page.evaluate(() => window.ShwimpScores.create({ game: 'demo' }).player), null)
 })
 
 test('Change name renames existing rows', async (t) => {

@@ -1,4 +1,5 @@
 import { DataSet, RegExpMatcher, englishDataset, englishRecommendedTransformers, pattern } from 'obscenity'
+import { tidyHandle } from '../../shared/handle.js'
 
 // Words the English dataset leaves out or can't match. Letters other than b, e, g, l, o and s
 // are written once: the matcher squeezes repeats before comparing, so "jizz" arrives as "jiz".
@@ -39,10 +40,8 @@ function isRude(handle) {
 }
 
 export function cleanHandle(input) {
-  if (typeof input !== 'string') return { ok: false }
-  const handle = input.trim().replace(/ +/g, ' ')
-  if (!/^(?=.*[A-Za-z])[A-Za-z0-9 _-]{2,16}$/.test(handle)) return { ok: false }
-  if (handle.replace(/\D/g, '').length > 6) return { ok: false }
+  const handle = tidyHandle(input)
+  if (!handle) return { ok: false }
   const fold = handle.toLowerCase()
   if (OFFICIAL.has(fold.replace(/[ _-]/g, '')) || isRude(handle)) return { ok: false }
   return { ok: true, handle, fold }

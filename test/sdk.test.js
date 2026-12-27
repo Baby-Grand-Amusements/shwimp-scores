@@ -197,6 +197,14 @@ test('a refused or slowed-down handle says so and changes nothing', async () => 
   assert.equal(scores.latest.status, 'needs-handle')
 })
 
+test('a handle that breaks the format rules says so without asking the server', async () => {
+  const { server, scores } = await setup()
+  for (const handle of ['José', 'x', '12345', 'cat1234567', '', '   ', 'x'.repeat(17), 'Дилан', null, undefined])
+    assert.deepEqual(await scores.setHandle(handle), { ok: false, reason: 'format' }, String(handle))
+  assert.equal(server.requests.length, 0)
+  assert.deepEqual(await scores.setHandle('  Tuna   Queen '), { ok: true })
+})
+
 test('calling setHandle twice at once sends one request', async () => {
   const { server, scores } = await setup()
   await play(scores)
@@ -307,6 +315,55 @@ test('newPlayer then setHandle claims the waiting run for the new player', async
   assert.notEqual(post.key, annKey)
   assert.deepEqual(scores.players.map(({ handle }) => handle), ['Ann', 'Mia'])
   assert.equal(server.people.get(annKey).handle, 'Ann')
+})
+
+test('newPlayer can be taken back: the first player and their waiting run return', async () => {
+  const context = await setup()
+  await strand(context) // Ann's run is saved but not posted
+  const { server, storage, scores } = context
+  const annKey = players(storage).list[0].key
+  const undo = scores.newPlayer()
+  assert.equal(scores.player, null)
+  undo()
+  await settle()
+  assert.equal(scores.player.handle, 'Ann')
+  assert.equal(scores.players.length, 1)
+  assert.equal(server.asked('POST /v1/scores').at(-1).key, annKey)
+  assert.equal(scores.latest.status, 'posted')
+  assert.deepEqual(pendingIn(storage), [])
+})
+
+test('taking newPlayer back leaves an earlier result as it was', async () => {
+  const { server, scores } = await setup()
+  await scores.setHandle('Ann')
+  await play(scores)
+  const { latest } = scores
+  scores.newPlayer()()
+  await settle()
+  assert.equal(scores.latest, latest)
+  assert.equal(scores.player.handle, 'Ann')
+  assert.equal(server.asked('POST /v1/scores').length, 1)
+})
+
+test('newPlayer can’t be taken back once the new player has a run or a name', async () => {
+  const { scores } = await setup()
+  await scores.setHandle('Ann')
+  const afterRun = scores.newPlayer()
+  await play(scores)
+  afterRun()
+  assert.equal(scores.player, null)
+  assert.equal(scores.latest.status, 'needs-handle')
+  await scores.setHandle('Mia')
+  await settle()
+  const afterName = scores.newPlayer()
+  await scores.setHandle('Zoe')
+  afterName()
+  assert.equal(scores.player.handle, 'Zoe')
+  scores.forgetMe()
+  await settle()
+  assert.equal(typeof scores.newPlayer(), 'function') // nobody to go back to
+  scores.newPlayer()()
+  assert.equal(scores.player, null)
 })
 
 test('newPlayer leaves runs already posted with the first player', async () => {
