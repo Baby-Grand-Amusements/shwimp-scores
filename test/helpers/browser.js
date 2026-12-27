@@ -15,9 +15,9 @@ export function launch() {
 }
 
 // One browser profile talking to its own service. The page's address for the service never changes;
-// its requests are redirected here instead.
-export async function openDemo(t, browser, address, { viewport } = {}) {
-  const service = await startService()
+// its requests are redirected here instead. live: that address. prepare: more routes for the page.
+export async function openDemo(t, browser, address, { viewport, live = SERVICE, dev = true, prepare } = {}) {
+  const service = await startService({ dev })
   const context = await browser.newContext(viewport && { viewport })
   t.after(async () => {
     await context.close()
@@ -25,11 +25,16 @@ export async function openDemo(t, browser, address, { viewport } = {}) {
   })
   context.setDefaultTimeout(5_000)
   const state = { down: false, fail: null, requests: [], errors: [] } // fail: one path that is out of reach
-  await context.route(SERVICE, async (route) => {
+  await prepare?.(context)
+  await context.route(live, async (route) => {
     const request = route.request()
     state.requests.push(`${request.method()} ${new URL(request.url()).pathname}`)
     if (state.down || new URL(request.url()).pathname === state.fail) return route.abort()
-    await route.fulfill({ response: await route.fetch({ url: request.url().replace(SERVICE, `${service.url}/`) }) }).catch(() => {})
+    try {
+      await route.fulfill({ response: await route.fetch({ url: request.url().replace(live, `${service.url}/`) }) })
+    } catch {
+      // The page closed while the request was on its way.
+    }
   })
   const open = async () => {
     const page = await context.newPage()
