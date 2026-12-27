@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { getBoard } from '../boards/index.js'
+import { buildCommand } from '../scripts/mod.mjs'
 import { createStore } from '../service/src/store.js'
 import { freshDb } from './helpers/d1.js'
 
@@ -20,8 +21,9 @@ async function setup() {
   const post = (player, value, { board = cart, now = NOON, runId = `run-${++runs}`, conn = 'c' } = {}) =>
     store.saveRun({ runId, game: board.game, player, conn, scores: [{ board, value }], now })
   const top = (options = {}) => store.top({ board: cart, period: 'today', limit: 10, now: NOON, ...options })
+  const setBlocked = (command, id) => db.batch(buildCommand([command, id]).sql.split(';').map((statement) => db.prepare(statement)))
   const count = async (table) => (await db.prepare(`SELECT count(*) AS n FROM ${table}`).first()).n
-  return { db, store, join, post, top, count }
+  return { db, store, join, post, top, count, setBlocked }
 }
 
 const brief = (rows) => rows.map(({ rank, handle, value }) => [rank, handle, value])
@@ -117,18 +119,31 @@ test('a hidden score is replaced by a later, lower one', async () => {
   assert.deepEqual(await store.standing({ board: cart, period: 'today', playerId: cheat.id, now: NOON }), { rank: 2, value: 300 })
 })
 
+test('a score posted after a hidden one does not bring the hidden one back later', async () => {
+  const { db, join, post } = await setup()
+  const ann = await join('a', 'Ann')
+  await post(ann, 199_999, { runId: 'fake' })
+  await db.prepare('UPDATE bests SET hidden = 1 WHERE run_id = ?').bind('fake').run()
+  await post(ann, 300)
+  assert.deepEqual((await db.prepare('SELECT DISTINCT hidden, earlier FROM bests').all()).results, [{ hidden: 0, earlier: '[]' }])
+})
+
 test('blocked players vanish from boards but still get an answer', async () => {
-  const { db, store, join, post, top } = await setup()
+  const { store, join, post, top, setBlocked } = await setup()
   const ann = await join('a', 'Ann')
   const bob = await join('b', 'Bob')
   await post(ann, 900)
-  await db.prepare('UPDATE people SET blocked = 1 WHERE id = ?').bind(ann.id).run()
+  await setBlocked('block', ann.id)
   const { result } = await post(bob, 700)
   assert.equal(result.boards['cart-attack'].today, 1) // Ann no longer counts
   assert.equal((await post(ann, 1_000)).result.boards['cart-attack'].today, 1)
   assert.deepEqual(brief(await top()), [[1, 'Bob', 700]])
   assert.deepEqual(await store.standing({ board: cart, period: 'today', playerId: ann.id, now: NOON }), { rank: 1, value: 1_000 })
   assert.equal((await store.findPlayer('a')).blocked, true)
+  await post(ann, 1_100, { now: NOON + DAY }) // a row that didn't exist when they were blocked
+  assert.deepEqual(brief(await top({ now: NOON + DAY })), [])
+  await setBlocked('unblock', ann.id)
+  assert.deepEqual(brief(await top({ now: NOON + DAY })), [[1, 'Ann', 1_100]])
 })
 
 test('rank stops counting at 1,000', async () => {
@@ -146,6 +161,30 @@ test('rank stops counting at 1,000', async () => {
   const standing = (playerId) => store.standing({ board: cart, period: 'all', playerId, now: NOON })
   assert.equal((await standing(ann.id)).rank, 1001)
   assert.equal((await standing('p6')).rank, 1000)
+})
+
+test('counting a rank reads one row for each player ahead, because D1 bills by rows read', async () => {
+  const { db, store, join } = await setup()
+  await db.batch([
+    db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1005)
+      INSERT INTO people (id, handle, fold, owner_key, created_at) SELECT 'p' || i, 'P' || i, 'p' || i, 'k' || i, 0 FROM n`),
+    db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1005)
+      INSERT INTO bests (board_key, period, person_id, value, sort_value, achieved_at, run_id)
+      SELECT 'midnight-zoomies/cart-attack@1', 'all', 'p' || i, 1000 + i, -1000 - i, 0, 's' || i FROM n`)
+  ])
+  const ann = await join('a', 'Ann')
+  let read = 0
+  const counting = createStore({
+    prepare: (text) => db.prepare(text),
+    batch: async (statements) => {
+      const results = await db.batch(statements)
+      read += results.reduce((sum, { meta }) => sum + meta.rows_read, 0)
+      return results
+    }
+  })
+  await counting.saveRun({ runId: 'r', game: cart.game, player: ann, conn: 'c', scores: [{ board: cart, value: 60 }], now: NOON })
+  assert.ok(read > 1000 && read < 1100, `${read} rows read`)
+  assert.equal((await store.standing({ board: cart, period: 'all', playerId: ann.id, now: NOON })).rank, 1001)
 })
 
 test('a player with no score has no standing', async () => {
