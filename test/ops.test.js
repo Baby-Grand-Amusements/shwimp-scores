@@ -142,3 +142,22 @@ test('smoke notices when workers.dev still answers, or nothing does', async (t) 
   const nothing = await smoke({ url: 'http://127.0.0.1:9', workersDev: 'http://127.0.0.1:9', patience: 0 })
   assert.deepEqual(passed(nothing), { 'a board loads': false, 'other websites are refused': false, 'workers.dev is off': true, 'the rate limiter works': false })
 })
+
+test('smoke says when this computer can’t find the address, instead of failing checks it never made', async () => {
+  // Names ending in .invalid never exist.
+  const results = await smoke({ url: 'https://scores.invalid', workersDev: null, patience: 0 })
+  assert.deepEqual(passed(results), { 'this computer can find the address': false })
+  assert.match(results[0].detail, /scores\.invalid.*30 minutes.*npm run smoke/)
+})
+
+test('smoke doesn’t blame the address once the service has answered', async (t) => {
+  const real = globalThis.fetch
+  t.after(() => { globalThis.fetch = real })
+  let calls = 0
+  globalThis.fetch = async () => {
+    if (++calls === 1) throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } })
+    return new Response('{}', { status: 500 })
+  }
+  const results = await smoke({ url: 'https://scores.invalid', workersDev: null, patience: 1 })
+  assert.equal(passed(results)['a board loads'], false)
+})

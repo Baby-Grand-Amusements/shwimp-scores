@@ -57,8 +57,13 @@ export async function smoke({ url = LIVE, workersDev, patience = 180_000 }) {
       return false
     }
   }
+  let lost = false
   const loads = async () => {
-    const response = await get(url)
+    lost = false
+    const response = await get(url).catch((error) => {
+      lost = ['ENOTFOUND', 'EAI_AGAIN'].includes(error.cause?.code)
+      throw error
+    })
     return response.status === 200 && Array.isArray((await response.json()).rows)
   }
 
@@ -69,6 +74,17 @@ export async function smoke({ url = LIVE, workersDev, patience = 180_000 }) {
     await sleep(5_000)
     loaded = await attempt(loads)
   }
+  // Nothing below can be checked, and the service itself may be fine.
+  if (!loaded && lost)
+    return [
+      {
+        name: 'this computer can find the address',
+        ok: false,
+        detail:
+          `no DNS answer for ${new URL(url).hostname}. After a first deploy, networks can repeat an old ` +
+          '"no such name" for about 30 minutes. Wait, then run: npm run smoke'
+      }
+    ]
 
   const refused = await attempt(async () => (await get(url, 'https://example.com')).status === 403)
   const answers = workersDev && (await attempt(async () => (await get(workersDev)).ok))
@@ -134,7 +150,7 @@ function realTools() {
       console.log('\nChecking the live service. A new address can take a few minutes.')
       const results = await smoke({ workersDev: await workersDevAddress(settings) })
       for (const { name, ok, detail } of results) console.log(`${ok ? '✔' : '✖'} ${name} (${detail})`)
-      if (results.some(({ ok }) => !ok)) throw new Error('The live service is not ready for the games yet.')
+      if (results.some(({ ok }) => !ok)) throw new Error('Not every check passed, so don’t connect a game yet.')
       console.log('All good. Your own connection is slowed down for a minute after this check.')
     }
   }
