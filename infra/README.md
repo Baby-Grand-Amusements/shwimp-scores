@@ -28,7 +28,7 @@ Copy `.env.example` to `.env` and fill in the token, the account ID and the zone
 
    It runs the tests, builds, creates the database, creates the tables, then creates everything else and checks the result. It stops to ask three times: OpenTofu before the database, Wrangler before the tables, and OpenTofu before the rest. Read each one before you say yes.
 3. Read the checks at the end. All four should pass. If **the rate limiter works** fails, the limiter isn't available on this plan. Don't connect a game until recent runs are counted in the database instead.
-   If only **workers.dev is off** passes, this computer may still remember that the address didn't exist. Wait half an hour and run `npm run smoke`.
+   If it says this computer can't find the address, your network is probably still repeating that it didn't exist before the deploy. Wait half an hour and run `npm run smoke`.
 4. Commit `infra/.terraform.lock.hcl`, which pins the provider versions.
 5. Back up the state (below).
 
