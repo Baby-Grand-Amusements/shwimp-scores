@@ -11,14 +11,13 @@
     "test": "node --test test/*.test.js",
     "test:browser": "node --test test/browser/*.test.js",
     "build": "node scripts/build.mjs",
-    "dev": "node scripts/dev.mjs"
-  },
-  "dependencies": {
-    "obscenity": "0.4.6"
+    "dev": "node scripts/dev.mjs",
+    "mod": "node scripts/mod.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
     "miniflare": "5.20261217.1",
+    "obscenity": "0.4.6",
     "wrangler": "4.177.0"
   }
 }
