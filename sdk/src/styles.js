@@ -1,10 +1,10 @@
-// "all: initial" on the wrapper stops anything inherited from the page. Sizes are in px, or in em
-// of the wrapper's own size, because some games set a page font of only a couple of pixels.
+// "all: initial" on the wrapper stops anything inherited from the page, except being hidden. Sizes are in
+// px, or in em of the wrapper's own size, because some games set a page font of only a couple of pixels.
 export const css = `
 :host { display: block }
 :host([hidden]), [hidden] { display: none !important }
 .box {
-  all: initial; display: block; box-sizing: border-box; padding: var(--score-gap, 12px);
+  all: initial; visibility: inherit; display: block; box-sizing: border-box; padding: var(--score-gap, 12px);
   font: 400 var(--score-size, 16px)/1.4 var(--score-font, system-ui, sans-serif);
   color: var(--score-text, #1c1c1f); background: var(--score-surface, #fff);
   border: 1px solid var(--score-line, #d8d8df); border-radius: var(--score-radius, 8px);

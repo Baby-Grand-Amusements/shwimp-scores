@@ -699,6 +699,25 @@ test('the handle box can be selected and tapped even where the page turns that o
   assert.deepEqual(style, { userSelect: 'text', touchAction: 'auto', fontSize: '16px' })
 })
 
+test('a game can keep the components unseen with visibility while their scores load', async (t) => {
+  const { page, play, entry, board, rows, name } = await setup(t)
+  await play({ points: 500 })
+  await name('Ann')
+  await has(rows, 'Ann')
+  const seen = () => page.evaluate(() =>
+    ['score-entry', 'score-board'].flatMap((name) => [...document.querySelector(name).shadowRoot.querySelectorAll('*')])
+      .filter((part) => part.checkVisibility({ visibilityProperty: true })).length)
+  assert.ok(await seen() > 0)
+  await page.addStyleTag({ content: '.later { visibility: hidden }' })
+  await page.evaluate(() => document.body.classList.add('later'))
+  assert.equal(await seen(), 0)
+  await play({ points: 700 })
+  await page.waitForFunction(() => document.querySelector('score-board').shadowRoot.querySelector('tbody').textContent.includes('700'))
+  assert.equal(await seen(), 0)
+  await page.evaluate(() => document.body.classList.remove('later'))
+  assert.ok(await entry.isVisible() && await board.isVisible() && await seen() > 0)
+})
+
 test('a board asks for nothing while it is out of sight', async (t) => {
   const { page, state } = await setup(t)
   await page.evaluate(() => {
