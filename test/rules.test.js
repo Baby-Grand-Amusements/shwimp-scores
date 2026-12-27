@@ -45,3 +45,10 @@ test('score checks', () => {
   assert.equal(checkScore(endless, 1_500, 10_000), null)
   assert.equal(checkScore(endless, 1_501, 10_000), 'too_fast') // 100/s × (10 + 5) s
 })
+
+test('the fastest ride Snow Taxi allows is posted', () => {
+  // A bot that never puts a paw wrong needs 6.35 seconds in the real game.
+  assert.equal(checkScore(taxiTime, 6_350, 6_350), null)
+  assert.equal(checkScore(getBoard('shwimps-snow-taxi', 'coins'), 2_196, 6_350), null)
+  assert.ok(taxiTime.min <= 5_500) // the library doesn't send anything below this
+})
