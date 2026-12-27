@@ -7,11 +7,13 @@ const NEW_PLAYERS_A_DAY = 8
 
 const PERIODS = ['today', 'week', 'all']
 
+// How many replaced bests each row remembers.
+const EARLIER = 10
+
 // A player's rank: one more than the visible rows that beat theirs, counting no further than 1,000.
-// The CROSS JOIN keeps SQLite walking the ranking index in order.
 const rank = (board, period, person) => `(1 + (SELECT count(*) FROM (
-  SELECT 1 FROM bests b CROSS JOIN people p ON p.id = b.person_id
-  WHERE b.board_key = ${board} AND b.period = ${period} AND b.hidden = 0 AND p.blocked = 0 AND b.person_id <> ${person}
+  SELECT 1 FROM bests b
+  WHERE b.board_key = ${board} AND b.period = ${period} AND b.hidden = 0 AND b.blocked = 0 AND b.person_id <> ${person}
     AND (b.sort_value, b.achieved_at, b.person_id) < (
       SELECT sort_value, achieved_at, person_id FROM bests
       WHERE board_key = ${board} AND period = ${period} AND person_id = ${person})
@@ -119,11 +121,14 @@ export function createStore(db) {
       for (const period of PERIODS)
         statements.push(
           sql(
-            `INSERT INTO bests (board_key, period, person_id, value, sort_value, achieved_at, run_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
+            `INSERT INTO bests (board_key, period, person_id, value, sort_value, achieved_at, run_id, blocked)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT blocked FROM people WHERE id = ?3))
              ON CONFLICT (board_key, period, person_id) DO UPDATE SET
                value = excluded.value, sort_value = excluded.sort_value, achieved_at = excluded.achieved_at,
-               run_id = excluded.run_id, hidden = 0
+               run_id = excluded.run_id, hidden = 0, blocked = excluded.blocked,
+               earlier = iif(bests.hidden = 1, bests.earlier, json_insert(
+                 iif(json_array_length(bests.earlier) < ${EARLIER}, bests.earlier, json_remove(bests.earlier, '$[0]')),
+                 '$[#]', json_object('value', bests.value, 'sort', bests.sort_value, 'at', bests.achieved_at, 'run', bests.run_id)))
              WHERE excluded.sort_value < bests.sort_value OR bests.hidden = 1`,
             boardKey(board), periods[period], player.id, value, sortValue(board, value), now, runId
           )
@@ -158,10 +163,11 @@ export function createStore(db) {
     return { result: JSON.parse((await stored()).result) }
   }
 
+  // The CROSS JOIN keeps SQLite walking the ranking index in order.
   async function top({ board, period, limit, now }) {
     const { results } = await sql(
       `SELECT p.id, p.handle, b.value FROM bests b CROSS JOIN people p ON p.id = b.person_id
-       WHERE b.board_key = ? AND b.period = ? AND b.hidden = 0 AND p.blocked = 0
+       WHERE b.board_key = ? AND b.period = ? AND b.hidden = 0 AND b.blocked = 0
        ORDER BY b.sort_value, b.achieved_at, b.person_id LIMIT ?`,
       boardKey(board), periodKeys(now)[period], limit
     ).all()
