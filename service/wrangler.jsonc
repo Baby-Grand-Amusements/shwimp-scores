@@ -1,0 +1,17 @@
+// For local development and database migrations only. OpenTofu deploys the Worker (see infra/).
+// Don't run "wrangler deploy": it would replace the live settings with these.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "shwimp-scores",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "send_metrics": false,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "shwimp-scores", "database_id": "local", "migrations_dir": "migrations" }
+  ],
+  "ratelimits": [
+    { "name": "PLAYER_LIMIT", "namespace_id": "1001", "simple": { "limit": 12, "period": 60 } },
+    { "name": "CONN_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ]
+}
