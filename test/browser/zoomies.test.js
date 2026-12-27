@@ -4,7 +4,7 @@ import { after, before, test as every } from 'node:test'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { periodKeys } from '../../service/src/rules.js'
-import { launch, openDemo } from '../helpers/browser.js'
+import { cells, has, launch, openGame } from '../helpers/browser.js'
 
 const file = process.env.ZOOMIES && resolve(process.env.ZOOMIES)
 const test = (name, run) => every(name, { skip: !file && 'ZOOMIES is not set to a built game' }, run)
@@ -16,46 +16,19 @@ before(async () => {
 })
 after(() => browser?.close())
 
-async function setup(t, { viewport = { width: 1280, height: 800 }, down = false } = {}) {
-  const failures = []
-  const context = await openDemo(t, browser, 'about:blank', {
-    viewport,
-    live: /^https:\/\/scores\.shwimp\.dev\//,
-    dev: false,
-    // The game at its real address, and nothing else from outside.
-    prepare: async (profile) => {
-      await profile.route('**/*', (route) => (route.request().url().startsWith('data:') ? route.continue() : route.abort()))
-      await profile.route(HOME, (route) => route.fulfill({ path: file, contentType: 'text/html; charset=utf-8' }))
-    }
-  })
-  const { page, state, advance } = context
-  state.down = down
-  page.on('console', (message) => {
-    // Chrome itself notes every request that fails. Anything else is the game's own trouble.
-    const ours = message.location().url.startsWith('https://scores.shwimp.dev/') && message.text().startsWith('Failed to load resource')
-    if (message.type() === 'error' && !ours && !message.location().url.endsWith('/favicon.ico')) failures.push(message.text())
-  })
-  t.after(() => assert.deepEqual([...failures, ...state.errors], []))
-  await page.goto(HOME)
+async function setup(t, options) {
+  const opened = await openGame(t, browser, { [HOME]: file }, options)
+  const { page, begin, mode, advance } = opened
   await page.locator('#start:enabled').waitFor()
-
-  const entry = page.locator('score-entry')
-  const count = (line) => state.requests.filter((request) => request === line).length
   const game = {
-    ...context, entry, count,
-    board: page.locator('score-board'),
-    rows: page.locator('score-board tbody tr'),
+    ...opened,
     action: (name) => page.locator('#actions').getByRole('button', { name, exact: true }),
-    mode: () => page.evaluate('mode'),
     pick: (level) => page.evaluate(`pick(${level})`),
     // Rolls until the clock is running and the round has its ticket.
-    async roll() {
-      const before = count('POST /v1/runs')
+    roll: () => begin(async () => {
       await page.keyboard.press('ArrowLeft')
-      assert.equal(await game.mode(), 'run')
-      for (let i = 0; i < 100 && !state.down && count('POST /v1/runs') === before; i++) await page.waitForTimeout(20)
-      if (!state.down) await page.waitForTimeout(100)
-    },
+      assert.equal(await mode(), 'run')
+    }),
     // Ends the round now, as if it had been played through.
     async buzzer(points) {
       await advance(61_000)
@@ -66,18 +39,10 @@ async function setup(t, { viewport = { width: 1280, height: 800 }, down = false 
       await game.pick(level)
       await game.roll()
       await game.buzzer(points)
-    },
-    async name(handle) {
-      await entry.getByRole('textbox').fill(handle)
-      await entry.getByRole('button', { name: 'Save', exact: true }).click()
-      await entry.getByRole('textbox').waitFor({ state: 'hidden' })
     }
   }
   return game
 }
-
-const has = (locator, text) => locator.filter({ hasText: text }).first().waitFor({ timeout: 5_000 })
-const cells = (rows) => rows.evaluateAll((all) => all.map((row) => [...row.cells].map((cell) => cell.innerText.trim())))
 
 test('finishing Cart Attack posts to cart-attack; Classic posts to classic', async (t) => {
   const { db, page, round, name, entry, rows, board } = await setup(t)

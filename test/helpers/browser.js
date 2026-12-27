@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { startService } from './service.js'
@@ -16,12 +17,17 @@ export function launch() {
 
 // One browser profile talking to its own service. The page's address for the service never changes;
 // its requests are redirected here instead. live: that address. prepare: more routes for the page.
-export async function openDemo(t, browser, address, { viewport, live = SERVICE, dev = true, prepare } = {}) {
+// phone: how many device pixels make one CSS pixel, for a touch screen.
+export async function openDemo(t, browser, address, { viewport, phone, live = SERVICE, dev = true, prepare } = {}) {
   const service = await startService({ dev })
-  const context = await browser.newContext(viewport && { viewport })
+  let context
   t.after(async () => {
-    await context.close()
+    await context?.close()
     await service.close()
+  })
+  context = await browser.newContext({
+    ...(viewport && { viewport }),
+    ...(phone && { deviceScaleFactor: phone, isMobile: true, hasTouch: true })
   })
   context.setDefaultTimeout(5_000)
   const state = { down: false, fail: null, delay: 0, requests: [], errors: [] } // fail: one path that is out of reach
@@ -63,3 +69,54 @@ export async function openDemo(t, browser, address, { viewport, live = SERVICE, 
   }
   return { ...service, state, context, page, open, play, rival }
 }
+
+// A finished game page at its real address, playing against a local service. files: address → built page.
+// Fails the test if the game logs an error of its own.
+export async function openGame(t, browser, files, { viewport = { width: 1280, height: 800 }, phone, down = false } = {}) {
+  const failures = []
+  const context = await openDemo(t, browser, 'about:blank', {
+    viewport,
+    phone,
+    live: /^https:\/\/scores\.shwimp\.dev\//,
+    dev: false,
+    // Nothing else from outside.
+    prepare: async (profile) => {
+      await profile.route('**/*', (route) => (route.request().url().startsWith('data:') ? route.continue() : route.abort()))
+      for (const [address, path] of Object.entries(files))
+        await profile.route(address, (route) => route.fulfill({ path, contentType: 'text/html; charset=utf-8' }))
+    }
+  })
+  const { page, state } = context
+  state.down = down
+  page.on('console', (message) => {
+    // Chrome itself notes every request that fails. Anything else is the game's own trouble.
+    const ours = message.location().url.startsWith('https://scores.shwimp.dev/') && message.text().startsWith('Failed to load resource')
+    if (message.type() === 'error' && !ours && !message.location().url.endsWith('/favicon.ico')) failures.push(message.text())
+  })
+  t.after(() => assert.deepEqual([...failures, ...state.errors], []))
+  await page.goto(Object.keys(files)[0])
+
+  const entry = page.locator('score-entry')
+  const count = (line) => state.requests.filter((request) => request === line).length
+  return {
+    ...context, entry, count,
+    board: page.locator('score-board'),
+    rows: page.locator('score-board tbody tr'),
+    mode: () => page.evaluate('mode'),
+    // Does what begins a round, then waits until the round has its ticket.
+    async begin(act) {
+      const before = count('POST /v1/runs')
+      await act()
+      for (let i = 0; i < 100 && !state.down && count('POST /v1/runs') === before; i++) await page.waitForTimeout(20)
+      if (!state.down) await page.waitForTimeout(100 + state.delay)
+    },
+    async name(handle) {
+      await entry.getByRole('textbox').fill(handle)
+      await entry.getByRole('button', { name: 'Save', exact: true }).click()
+      await entry.getByRole('textbox').waitFor({ state: 'hidden' })
+    }
+  }
+}
+
+export const has = (locator, text) => locator.filter({ hasText: text }).first().waitFor({ timeout: 5_000 })
+export const cells = (rows) => rows.evaluateAll((all) => all.map((row) => [...row.cells].map((cell) => cell.innerText.trim())))
