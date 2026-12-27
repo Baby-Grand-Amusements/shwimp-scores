@@ -73,20 +73,21 @@ export async function smoke({ url = LIVE, workersDev, patience = 180_000 }) {
   const refused = await attempt(async () => (await get(url, 'https://example.com')).status === 403)
   const answers = workersDev && (await attempt(async () => (await get(workersDev)).ok))
 
-  // Well past the limit of 60, because the limiter is approximate and counts per location.
-  const start = () =>
+  // Posts without a player key: refused, but counted first. Well past the limit of 120 for a
+  // connection, because the limiter is approximate and counts per location.
+  const post = () =>
     attempt(async () => {
-      const response = await fetch(`${url}/v1/runs`, {
+      const response = await fetch(`${url}/v1/scores`, {
         method: 'POST',
         headers: { origin: ORIGIN, 'content-type': 'application/json' },
-        body: '{"game":"midnight-zoomies"}',
+        body: '{}',
         signal: AbortSignal.timeout(10_000)
       })
       await response.arrayBuffer()
       return response.status
     })
   const statuses = []
-  for (let i = 0; i < 6; i++) statuses.push(...(await Promise.all(Array.from({ length: 25 }, start))))
+  for (let i = 0; i < 12; i++) statuses.push(...(await Promise.all(Array.from({ length: 25 }, post))))
   const slowed = statuses.includes(429)
 
   return [
@@ -96,7 +97,7 @@ export async function smoke({ url = LIVE, workersDev, patience = 180_000 }) {
     {
       name: 'the rate limiter works',
       ok: slowed,
-      detail: slowed || !statuses.includes(201) ? '150 quick requests' : FALLBACK
+      detail: slowed || !statuses.includes(401) ? '300 quick requests' : FALLBACK
     }
   ]
 }

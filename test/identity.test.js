@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectionHash, hashKey, issueTicket, readTicket, validKey } from '../service/src/identity.js'
+import { connectionHash, hashKey, issueTicket, networkHash, readTicket, validKey } from '../service/src/identity.js'
 
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
 const chrome140 = `${mac} AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36`
@@ -39,6 +39,14 @@ test('connection hash depends on the secret and never shows the address', async 
 
 test('a missing address or browser still gives a hash', async () => {
   assert.match(await connectionHash('s', { ip: null, userAgent: null }), /^[0-9a-f]{64}$/)
+})
+
+test('network hash is the same for every browser on a network, and is not the connection hash', async () => {
+  assert.equal(await networkHash('s', '2001:db8:1:2::1'), await networkHash('s', '2001:db8:1:2:ffff::9'))
+  assert.notEqual(await networkHash('s', '203.0.113.5'), await networkHash('s', '203.0.113.6'))
+  assert.notEqual(await networkHash('s', '203.0.113.5'), await networkHash('t', '203.0.113.5'))
+  assert.notEqual(await networkHash('s', '203.0.113.5'), await connectionHash('s', { ip: '203.0.113.5', userAgent: null }))
+  assert.match(await networkHash('s', null), /^[0-9a-f]{64}$/)
 })
 
 test('tickets', async () => {

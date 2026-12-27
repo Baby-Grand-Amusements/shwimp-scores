@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { cloudEnv, readSettings } from '../scripts/cloud.mjs'
 import { operate, smoke } from '../scripts/ops.mjs'
-import { startService } from './helpers/service.js'
+import { LIMITS, startService } from './helpers/service.js'
 
 const account = 'a'.repeat(32)
 const zone = 'b'.repeat(32)
@@ -100,6 +101,19 @@ test('an unknown action prints usage and exits 1', () => {
     assert.equal(status, 1)
     assert.match(stderr, /Usage/)
   }
+})
+
+test('the live limits are the ones used in development and tests', () => {
+  const text = readFileSync(new URL('../infra/main.tf', import.meta.url), 'utf8')
+  const live = [...text.matchAll(/name\s+= "(\w+)"\s+type\s+= "ratelimit"\s+namespace_id = "(\d+)"\s+simple\s+= \{ limit = (\d+), period = (\d+) \}/g)]
+  assert.deepEqual(
+    live.map(([, name, namespace_id, limit, period]) => ({ name, namespace_id, simple: { limit: Number(limit), period: Number(period) } })),
+    LIMITS
+  )
+  assert.equal(new Set(LIMITS.map(({ namespace_id }) => namespace_id)).size, LIMITS.length)
+  // Every limit the service asks for exists.
+  const asked = readFileSync(new URL('../service/src/app.js', import.meta.url), 'utf8').matchAll(/\w+_LIMIT/g)
+  assert.deepEqual([...new Set([...asked].map(([name]) => name))].sort(), LIMITS.map(({ name }) => name).sort())
 })
 
 const passed = (results) => Object.fromEntries(results.map(({ name, ok }) => [name, ok]))
