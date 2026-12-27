@@ -2,7 +2,7 @@
 
 Shared public scoreboards for the games: a small browser library, two restylable components, and a Cloudflare service.
 
-**Status: built and tested on one computer, not deployed.** No game uses it yet. The first deploy comes next, then Midnight Zoomies and Snow Taxi (tasks 9 and 10 of the [build plan](docs/superpowers/plans/2026-12-27-scoreboards.md)). The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
+**Status: built and tested on one computer, not deployed.** Midnight Zoomies has its boards on an unmerged `scoreboards` branch, which waits for the first deploy. Snow Taxi comes after that (task 10 of the [build plan](docs/superpowers/plans/2026-12-27-scoreboards.md)). The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
 
 ## Try it
 
@@ -19,6 +19,12 @@ Open <http://127.0.0.1:8788>. The page posts to a service on port 8787 with its 
 npm test              # rules, storage, service, library, commands
 npm run test:browser  # the components in a real browser
 npm run build         # dist/
+```
+
+To test the copy inside Midnight Zoomies as well, build that game and say where it is:
+
+```bash
+ZOOMIES=../midnight-zoomies/dist/index.html npm run test:browser
 ```
 
 The browser tests use Playwright's Chromium if it is installed (`npx playwright install chromium`), and otherwise the Chrome on your computer.
