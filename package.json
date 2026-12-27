@@ -7,17 +7,24 @@
   "engines": {
     "node": ">=22.19"
   },
+  "exports": "./dist/shwimp-scores.mjs",
+  "files": [
+    "dist/shwimp-scores.js",
+    "dist/shwimp-scores.mjs"
+  ],
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:browser": "node --test test/browser/*.test.js",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
-    "mod": "node scripts/mod.mjs"
+    "mod": "node scripts/mod.mjs",
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
     "miniflare": "5.20261217.1",
     "obscenity": "0.4.6",
+    "playwright": "1.66.1",
     "wrangler": "4.177.0"
   }
 }
