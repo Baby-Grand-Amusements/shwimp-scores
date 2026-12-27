@@ -34,7 +34,7 @@ export function glide(box, change) {
 
 // Most games listen for keys and taps on the window. Anything meant for the scores stops here.
 // Releases of a tap are let through, so a game never thinks a finger is still down.
-const OURS = ['keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'click']
+const OURS = ['keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'click', 'input']
 
 export function attach(host) {
   const box = h('div', { class: 'box' })
