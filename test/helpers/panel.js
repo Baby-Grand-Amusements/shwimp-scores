@@ -12,6 +12,10 @@ export const film = (page, parts) => page.evaluate((parts) => {
   }
   const names = Object.keys(find)
   const place = (element) => (element ? Object.values(element.getBoundingClientRect().toJSON()).map((side) => Math.round(side)).join() : 'missing')
+  const rows = () => {
+    const [table, ghost] = [inside('score-board', 'tbody').parentElement, inside('score-board', '.ghost')]
+    return `${table.tBodies[0].innerText} at ${getComputedStyle(table).opacity}${ghost ? ` over ${ghost.innerText}` : ''}`
+  }
   const said = (element) => (element.checkVisibility() ? `${element.innerText.trim()} at ${getComputedStyle(element).opacity}` : '')
   window.frames = []
   const frame = () => {
@@ -21,7 +25,7 @@ export const film = (page, parts) => page.evaluate((parts) => {
       ...(seen.length > 0 && {
         // The name form may come and go inside its own box. Everything else has to keep still.
         places: names.filter((name) => name !== 'entry').map((name) => `${name} ${place(find[name]())}`).join(' | '),
-        rows: inside('score-board', 'tbody').innerText,
+        rows: rows(),
         said: [said(inside('score-entry', 'p')), said(inside('score-board', '.rows > p'))].join(' / ')
       })
     })

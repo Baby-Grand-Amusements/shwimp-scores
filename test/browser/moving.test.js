@@ -144,6 +144,34 @@ for (const [how, act] of [
     assert.ok(await game.paper.isHidden())
   })
 
+test('Enter leaves an enlarged photo alone', async (t) => {
+  const { page, job, mode } = await setup(t)
+  await job(50)
+  await page.locator('[data-act=before]').click()
+  assert.ok(await page.locator('#zoom').isVisible())
+  await page.keyboard.press('Enter')
+  assert.equal(await mode(), 'finish')
+  await page.locator('#zoom').click()
+  await page.keyboard.press('Enter')
+  assert.equal(await mode(), 'ready')
+})
+
+test('a network that swallows every request holds the invoice up no longer than one that refuses', async (t) => {
+  const { page, state, load } = await setup(t)
+  state.delay = 9_500 // the library gives up after 8 seconds
+  await page.keyboard.press('KeyD')
+  await page.waitForTimeout(8_500)
+  const began = Date.now()
+  await load(50)
+  assert.ok(Date.now() - began < 500, `${Date.now() - began} ms`)
+})
+
+test('an invoice always opens, even for a job that never started', async (t) => {
+  const { page, paper } = await setup(t)
+  await page.evaluate(() => { for (const piece of things.filter((o) => o.order && !o.done)) load(piece) })
+  await paper.waitFor({ timeout: 2_000 })
+})
+
 test('pausing and resuming keeps one run; restarting starts another', async (t) => {
   const { page, open, load, name, entry, rows, board, button, mode, count } = await setup(t)
   await page.keyboard.press('p') // a look at the manual before the first step
@@ -196,7 +224,10 @@ test('the invoice waits for the scoreboard and appears with it, but not for long
   await film(page, PARTS)
   await job(50)
   await page.waitForTimeout(600)
-  assert.deepEqual(await filmed(page, 'seen'), ['nothing', EVERYTHING])
+  const looks = await filmed(page, 'seen', 'places', 'rows', 'said')
+  assert.equal(looks.length, 2, looks.join('\n')) // nothing, then all of it
+  assert.match(looks[0], /^nothing/)
+  assert.match(looks[1], new RegExp(`^${EVERYTHING} .*No scores yet`, 's'))
   await name('Ann')
   await has(entry, "You're #1 today.")
   await button('Replay').click()

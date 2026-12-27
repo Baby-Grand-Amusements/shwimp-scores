@@ -29,7 +29,7 @@ PULSE=../pulse-drive/dist/index.html BAKERY=../shwimps-midnight-bakery/dist/inde
 MOVING=../shwimps-moving-company/dist/index.html npm run test:browser
 ```
 
-The browser tests use Playwright's Chromium if it is installed (`npx playwright install chromium`), and otherwise the Chrome on your computer.
+The browser tests use Playwright's Chromium if it is installed (`npx playwright install chromium`), and otherwise the Chrome on your computer. With `BROWSER=webkit` they run in Safari's engine, once `npx playwright install webkit` has installed it.
 
 ## Add a board to a game
 

@@ -72,8 +72,12 @@ test('the fastest scoring Pulse Drive allows is posted', () => {
   const drive = getBoard('pulse-drive', 'score')
   for (const [minutes, score] of [[1, 261_780], [10, 5_625_680], [40, 42_434_780]])
     assert.equal(checkScore(drive, score * 1.5, minutes * 60_000), null)
+  // The longer a run, the faster it scores: waves pay more each time, and Encore has no top level.
+  // A bot that takes real hits passes 648 million in 2.5 hours. One that can't be hit passes 2.2 billion in 5.
+  assert.equal(checkScore(drive, 648_464_400 * 1.5, 9_000_000), null)
+  assert.equal(checkScore(drive, 2_203_966_844 * 1.5, 18_000_000), null)
   assert.equal(checkScore(drive, 65, 7_000), null) // one kill, then hit three times
-  assert.equal(checkScore(drive, 5_000_000, 60_000), 'too_fast')
+  assert.equal(checkScore(drive, 100_000_000, 60_000), 'too_fast')
 })
 
 test('every invoice Moving Company can write is posted', () => {

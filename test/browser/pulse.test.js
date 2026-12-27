@@ -129,6 +129,21 @@ test('boss practice never posts, and shows no scoreboard', async (t) => {
   assert.deepEqual([count('POST /v1/runs'), count('POST /v1/scores')], [1, 1])
 })
 
+test('Escape leaves the name box, and only then the panel', async (t) => {
+  const { page, run, entry, panel, mode, inside } = await setup(t)
+  await run(5_000)
+  await entry.getByRole('textbox').click()
+  await page.keyboard.type('Ann')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  assert.ok(await panel.isVisible())
+  assert.equal(await entry.getByRole('textbox').inputValue(), 'Ann')
+  await inside("if (mode !== 'over') throw Error(mode)")
+  await page.keyboard.press('Escape')
+  await mode('title')
+  assert.ok(await panel.isHidden())
+})
+
 test('typing P, M, E or Space in the name box does nothing in the game', async (t) => {
   const { page, run, entry, panel, inside, count } = await setup(t)
   await run(5_000)
@@ -144,6 +159,11 @@ test('typing P, M, E or Space in the name box does nothing in the game', async (
 })
 
 for (const [how, act] of [
+  ['the panel itself is clicked', async ({ page }) => page.locator('#panel').click({ position: { x: 8, y: 200 } })],
+  ['Escape in the name box', async ({ page, entry }) => {
+    await entry.getByRole('textbox').click()
+    await page.keyboard.press('Escape')
+  }],
   ['a tab is clicked', async ({ board }) => board.getByRole('button', { name: 'Week' }).click()],
   ['a name is saved', async ({ page, entry }) => {
     await entry.getByRole('textbox').click()
@@ -156,6 +176,7 @@ for (const [how, act] of [
     const game = await setup(t)
     await game.run(5_000)
     await act(game)
+    assert.ok(await game.panel.isVisible())
     await game.page.keyboard.press('Enter')
     await game.mode('play')
     assert.ok(await game.panel.isHidden())
@@ -198,7 +219,10 @@ test('the whole panel appears at once with the scores in it, even on a slow conn
   await film(page, PARTS)
   await run(5_000)
   await page.waitForTimeout(600)
-  assert.deepEqual(await filmed(page, 'seen'), ['nothing', EVERYTHING])
+  const looks = await filmed(page, 'seen', 'places', 'rows', 'said')
+  assert.equal(looks.length, 2, looks.join('\n')) // nothing, then all of it
+  assert.match(looks[0], /^nothing/)
+  assert.match(looks[1], new RegExp(`^${EVERYTHING} .*No scores yet`, 's'))
   await name('Ann')
   await has(entry, "You're #1 today.")
   await button('Play again').click()
