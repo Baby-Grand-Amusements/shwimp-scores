@@ -2,7 +2,7 @@
 
 Shared public scoreboards for the games: a small browser library, two restylable components, and a Cloudflare service.
 
-**Status: built and tested on one computer, not deployed.** Midnight Zoomies and Snow Taxi have their boards on unmerged `scoreboards` branches, which wait for the first deploy. The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
+**Status: the service has been live at `https://scores.shwimp.dev` since 2026-12-27.** Midnight Zoomies and Snow Taxi have their boards on unmerged `scoreboards` branches, so no published game uses it yet. The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
 
 ## Try it
 
