@@ -10,12 +10,15 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:browser": "node --test test/browser/*.test.js",
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs"
   },
   "dependencies": {
     "obscenity": "0.4.6"
   },
   "devDependencies": {
-    "miniflare": "5.20261217.1"
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
   }
 }
