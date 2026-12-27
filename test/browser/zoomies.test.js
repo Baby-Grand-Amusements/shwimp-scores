@@ -5,10 +5,13 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { periodKeys } from '../../service/src/rules.js'
 import { cells, has, launch, openGame } from '../helpers/browser.js'
+import { assertOneLook, film, filmed } from '../helpers/panel.js'
 
 const file = process.env.ZOOMIES && resolve(process.env.ZOOMIES)
 const test = (name, run) => every(name, { skip: !file && 'ZOOMIES is not set to a built game' }, run)
 const HOME = 'https://dills122.github.io/midnight-zoomies/'
+const PARTS = { backdrop: '#screen', sheet: '#sheet', result: '#content', button: '#actions button' }
+const EVERYTHING = 'backdrop sheet result button entry board'
 
 let browser
 before(async () => {
@@ -33,7 +36,7 @@ async function setup(t, options) {
     async buzzer(points) {
       await advance(61_000)
       await page.evaluate(`score = ${points}; time = 0.01`)
-      await page.waitForFunction("mode === 'end'")
+      await page.waitForFunction("mode === 'end' && document.getElementById('sheet').checkVisibility({ visibilityProperty: true })")
     },
     async round(level, points) {
       await game.pick(level)
@@ -125,6 +128,94 @@ test('pausing keeps the same run', async (t) => {
   await buzzer(700)
   assert.equal(count('POST /v1/runs'), 1)
 })
+
+test('the results wait for the scoreboard and appear with it, but not for long', async (t) => {
+  const { page, state, pick, roll, round, name, entry } = await setup(t)
+  // Without the pop, which is the same for the whole sheet.
+  await page.addStyleTag({ content: '#sheet { animation: none !important }' })
+  state.delay = 150
+  await film(page, PARTS)
+  await round(1, 4_200)
+  await page.waitForTimeout(600)
+  const looks = await filmed(page, 'seen', 'places', 'rows', 'said')
+  assert.equal(looks.length, 2, looks.join('\n')) // nothing, then all of it
+  assert.match(looks[0], /^nothing/)
+  assert.match(looks[1], new RegExp(`^${EVERYTHING} .*No scores yet`, 's'))
+  await name('Ann')
+  await has(entry, "You're #1 today")
+  await pick(1)
+  await filmed(page, 'seen')
+  await roll()
+  await page.waitForTimeout(100)
+  await filmed(page, 'seen')
+  await page.evaluate('score = 5300; time = 0.01')
+  await page.waitForFunction("mode === 'end'")
+  await page.waitForTimeout(1_000)
+  // This round ended too soon to be posted, so the row is the one from before. It is there from the start.
+  assert.match(await assertOneLook(page, 'places', 'rows', 'said'), /4,200/)
+
+  await round(1, 6_400)
+  await page.waitForTimeout(600)
+  assert.match((await filmed(page, 'places', 'rows', 'said')).at(-1), /6,400.*You're #1 today/s)
+
+  await pick(1)
+  await roll()
+  state.delay = 3_000
+  const began = Date.now()
+  await page.evaluate('time = 0.01')
+  await page.locator('#sheet').waitFor({ timeout: 2_000 })
+  assert.ok(Date.now() - began < 1_300, `${Date.now() - began} ms`)
+})
+
+test('a dash or Enter at the buzzer doesn’t skip results that are still on their way', async (t) => {
+  const { page, state, pick, roll, mode, action } = await setup(t)
+  await pick(1)
+  await roll()
+  state.delay = 400
+  // A key can land before the next frame, so nothing unseen may have the focus even then.
+  assert.equal(await page.evaluate('score = 700; end(); document.activeElement.localName'), 'body')
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Enter')
+  assert.equal(await mode(), 'end')
+  await page.locator('#sheet').waitFor()
+  await page.waitForTimeout(100)
+  assert.equal(await page.evaluate("document.activeElement === document.querySelector('#actions button')"), true)
+  await page.keyboard.press('Enter')
+  assert.equal(await mode(), 'ready')
+  assert.ok(await action('Floors').isHidden())
+})
+
+test('leaving while the results are still on their way shows what was asked for', async (t) => {
+  const { page, state, pick, roll, mode } = await setup(t)
+  await pick(1)
+  await roll()
+  state.delay = 500
+  await page.evaluate('score = 700; time = 0.01')
+  await page.waitForFunction("mode === 'end'")
+  await page.evaluate('floors()')
+  assert.ok(await page.locator('#sheet').isVisible())
+  await page.waitForTimeout(1_200)
+  assert.equal(await mode(), 'floors')
+  assert.equal(await page.evaluate("document.activeElement.className"), 'floor')
+})
+
+for (const [how, act] of [
+  ['the sheet itself is clicked', async ({ page }) => page.locator('#sheet').click({ position: { x: 6, y: 120 } })],
+  ['a tab is clicked', async ({ board }) => board.getByRole('button', { name: 'Week' }).click()],
+  ['Escape in the name box', async ({ page, entry }) => {
+    await entry.getByRole('textbox').click()
+    await page.keyboard.press('Escape')
+    await page.evaluate('document.activeElement.blur()')
+  }]
+])
+  test(`Enter still means another round after ${how}`, async (t) => {
+    const game = await setup(t)
+    await game.round(1, 700)
+    await act(game)
+    assert.equal(await game.mode(), 'end')
+    await game.page.keyboard.press('Enter')
+    assert.equal(await game.mode(), 'ready')
+  })
 
 test('High scores opens from the floor picker and switches between the four boards', async (t) => {
   const { page, round, name, entry, rows, board, action, mode } = await setup(t)

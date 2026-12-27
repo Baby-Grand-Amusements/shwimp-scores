@@ -247,6 +247,22 @@ test('the invoice waits for the scoreboard and appears with it, but not for long
   assert.ok(Date.now() - began < 1_300, `${Date.now() - began} ms`)
 })
 
+test('no button has the focus while the invoice is still on its way', async (t) => {
+  const { page, state, open, advance } = await setup(t)
+  await open()
+  state.delay = 400
+  await advance(50_000)
+  // Seen before the next frame: a key can land even then.
+  const focused = await page.evaluate(() => new Promise((done) => {
+    const overlay = document.getElementById('overlay')
+    new MutationObserver(() => overlay.classList.contains('later') && done(document.activeElement.localName)).observe(overlay, { attributes: true })
+    for (const piece of things.filter((o) => o.order && !o.done)) load(piece)
+  }))
+  assert.equal(focused, 'body')
+  await page.locator('#paper').waitFor()
+  await page.waitForFunction("document.activeElement === document.querySelector('#card button')")
+})
+
 test('starting over while the invoice is still on its way leaves it closed', async (t) => {
   const { page, state, open, mode, paper } = await setup(t)
   await open()
