@@ -17,7 +17,7 @@ Create a Cloudflare API token with these permissions, and nothing more:
 | Zone, `shwimp.dev` only | Workers Routes: Edit |
 | Zone, `shwimp.dev` only | DNS: Edit |
 
-Copy `.env.example` to `.env` and fill in the token, the account ID and the zone ID. Git ignores `.env`.
+Copy `.env.example` to `.env` and fill in the token, the account ID and the zone ID. Leave the name and the domain as they are. Git ignores `.env`.
 
 ## First deploy
 
@@ -28,13 +28,15 @@ Copy `.env.example` to `.env` and fill in the token, the account ID and the zone
    npm run deploy
    ```
 
-   It runs the tests, builds, creates the database, creates the tables, then creates everything else and checks the result. It stops to ask three times: OpenTofu before the database, Wrangler before the tables, and OpenTofu before the rest. Read each one before you say yes.
+   It installs the committed packages afresh, runs the tests, builds, creates the database, creates the tables, then creates everything else and checks the result. It stops to ask three times: before the database, before the tables, and before the rest. Read each one before you say yes.
 3. Read the checks at the end. All four should pass. If **the rate limiter works** fails, the limiter isn't available on this plan. Don't connect a game until recent runs are counted in the database instead.
-   If it says this computer can't find the address, your network is probably still repeating that it didn't exist before the deploy. Wait half an hour and run `npm run smoke`.
+   If it says this computer can't find the address, your network is probably still repeating that it didn't exist before the deploy. Wait half an hour and run `npm run check`.
 4. Commit `infra/.terraform.lock.hcl`, which pins the provider versions.
 5. Back up the state (below).
 
-Later deploys use the same command. `npm run plan` shows what would change without changing it. `npm run smoke` repeats the checks. It slows your own connection down for a minute.
+Later deploys use the same command. An `.env` from before Scorecade needs two more lines first, `SCORES_NAME` and `SCORES_DOMAIN`, copied from `.env.example`.
+
+`npm run plan` shows what would change without changing it. `npm run check` repeats the checks. It slows your own connection down for a minute.
 
 ## The state file
 
@@ -42,15 +44,15 @@ Later deploys use the same command. `npm run plan` shows what would change witho
 
 If the secret leaks, replace it:
 
-1. In `infra/main.tf`, remove `prevent_destroy` from `random_password.signing`.
-2. Run `tofu -chdir=infra taint random_password.signing`, then `npm run apply`.
-3. Put `prevent_destroy` back.
+1. In `infra/main.tf`, take `prevent_destroy` out of `random_password.signing`, and put in `keepers = { replaced = "2027-01-31" }` with today's date.
+2. Commit that to `main` and run `npm run deploy`.
+3. Put `prevent_destroy` back and commit it.
 
 Runs in progress at that moment stay on the players' devices, and returning players aren't recognized by their connection until they post again. Boards and handles are unaffected.
 
 ## Roll back
 
-Check out the last good commit and run `npm run apply`, which uploads that version of the Worker. Migrations never remove data or columns, so an older Worker still runs against the database.
+Check out the last good commit on `main`, then run `npm ci --ignore-scripts` and `npm run deploy`. Changes to the tables never remove anything, so an older version still runs against the database. That includes the service from before Scorecade, up to commit `a175521`, which works with the same database, secret and `.env`. Delete `.local` and `demo/.local` before deploying that one, because they count as uncommitted there.
 
 To undo damage to the data, use D1's Time Travel in the Cloudflare dashboard or through Wrangler. It replaces the whole database with an earlier copy.
 

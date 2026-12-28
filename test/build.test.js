@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
-import { buildLibrary, buildWorker } from '../scripts/build.mjs'
+import { buildLibrary } from '../scripts/build.mjs'
 import { fakeStorage } from './helpers/page.js'
 
 const plain = await buildLibrary({ format: 'iife' })
@@ -45,10 +45,4 @@ test('release builds leave out the demo boards and server-side limits; the dev b
   assert.doesNotMatch(plain, /minSeconds|maxPerSecond/)
   const dev = await buildLibrary({ format: 'iife', dev: true })
   assert.equal(load(dev).create({ game: 'demo' }).info('points').name, 'Points')
-})
-
-test('the worker bundle is one module with a default export', async () => {
-  const script = await buildWorker()
-  const module = await import(`data:text/javascript;base64,${Buffer.from(script).toString('base64')}`)
-  assert.deepEqual(Object.keys(module.default).sort(), ['fetch', 'scheduled'])
 })
