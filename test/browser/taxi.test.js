@@ -3,8 +3,8 @@
 import { after, before, test as every } from 'node:test'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
-import { periodKeys } from '../../service/src/rules.js'
 import { cells, has, launch, openGame } from '../helpers/browser.js'
+import { periodKeys } from '../helpers/panel.js'
 
 const built = (name) => process.env[name] && resolve(process.env[name])
 const [file, zoomies] = [built('TAXI'), built('ZOOMIES')]

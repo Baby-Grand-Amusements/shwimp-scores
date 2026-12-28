@@ -3,9 +3,8 @@
 import { after, before, test as every } from 'node:test'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
-import { periodKeys } from '../../service/src/rules.js'
 import { cells, has, launch, openGame } from '../helpers/browser.js'
-import { assertOneLook, film, filmed } from '../helpers/panel.js'
+import { assertOneLook, film, filmed, periodKeys } from '../helpers/panel.js'
 
 const file = process.env.ZOOMIES && resolve(process.env.ZOOMIES)
 const test = (name, run) => every(name, { skip: !file && 'ZOOMIES is not set to a built game' }, run)

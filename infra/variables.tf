@@ -1,4 +1,4 @@
-# Both come from .env, passed on by scripts/ops.mjs.
+# Both come from .env, passed on by the commands.
 
 variable "account_id" {
   type = string

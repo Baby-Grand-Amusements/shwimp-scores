@@ -42,7 +42,9 @@ export async function openDemo(t, browser, address, { viewport, phone, live = SE
     if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay))
     if (state.down || new URL(request.url()).pathname === state.fail) return route.abort()
     try {
-      await route.fulfill({ response: await route.fetch({ url: request.url().replace(live, `${service.url}/`) }) })
+      // Cloudflare adds the visitor's address.
+      const headers = { ...await request.allHeaders(), 'cf-connecting-ip': '198.51.100.7' }
+      await route.fulfill({ response: await route.fetch({ url: request.url().replace(live, `${service.url}/`), headers }) })
       state.answered.push(`${request.method()} ${new URL(request.url()).pathname}`)
     } catch {
       // The page closed while the request was on its way.

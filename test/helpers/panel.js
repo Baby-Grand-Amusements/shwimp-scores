@@ -1,6 +1,12 @@
 // What the results panels of the games have in common.
 import assert from 'node:assert/strict'
-import { periodKeys } from '../../service/src/rules.js'
+
+// What the database calls today, this week and all time.
+export function periodKeys(now) {
+  const day = (time) => new Date(time).toISOString().slice(0, 10)
+  const sinceMonday = (new Date(now).getUTCDay() + 6) % 7
+  return { today: `d:${day(now)}`, week: `w:${day(now - sinceMonday * 86_400_000)}`, all: 'all' }
+}
 
 // Notes what can be seen of the panel, and where, on every frame. parts: name → selector.
 export const film = (page, parts) => page.evaluate((parts) => {

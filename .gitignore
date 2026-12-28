@@ -11,6 +11,7 @@
 .terraformrc
 *.log
 .wrangler/
+.local/
 node_modules/
 .DS_Store
 dist/

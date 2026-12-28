@@ -50,7 +50,7 @@ resource "cloudflare_workers_script" "scores" {
     },
     # Requests a minute, counted at each Cloudflare location: writes for each player, writes for each
     # connection (network, browser and system), everything that uses the database for each network,
-    # and new runs for each network. Keep service/wrangler.jsonc the same.
+    # and new runs for each network. The service is made for these numbers, and a test compares them.
     {
       name         = "PLAYER_LIMIT"
       type         = "ratelimit"
