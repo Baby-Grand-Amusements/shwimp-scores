@@ -97,7 +97,7 @@ Scores are worked out in the player's browser, so a determined person can fake o
 
 ## Moderate
 
-These use the live database and need `.env`, OpenTofu and the state file (see [infra/README.md](infra/README.md)). For the scores of `npm run dev`, use `npm run mod:local` instead.
+These use the live database and need `.env`, OpenTofu and the state file (see [infra/README.md](infra/README.md)). For the scores of `npm run dev`, use `npm run mod:local` instead, and not the `mod local` that the command suggests.
 
 ```bash
 npm run mod top midnight-zoomies cart-attack

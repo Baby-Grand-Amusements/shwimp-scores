@@ -35,8 +35,7 @@
     "mod:local": "cd demo && scorecade-cloudflare mod local",
     "prepack": "npm run build",
     "plan": "scorecade-cloudflare plan",
-    "predeploy": "node scripts/ready.mjs && npm test",
-    "deploy": "scorecade-cloudflare deploy",
+    "deploy": "node scripts/ready.mjs && npm ci --ignore-scripts --no-audit --no-fund && npm test && scorecade-cloudflare deploy",
     "check": "scorecade-cloudflare check"
   },
   "devDependencies": {
