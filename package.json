@@ -39,8 +39,8 @@
     "check": "scorecade-cloudflare check"
   },
   "devDependencies": {
-    "@scorecade/cloudflare": "file:vendor/scorecade-cloudflare-0.1.0.tgz",
-    "@scorecade/service": "file:vendor/scorecade-service-0.1.0.tgz",
+    "@scorecade/cloudflare": "0.1.0-beta.5",
+    "@scorecade/service": "0.1.0-beta.5",
     "esbuild": "0.28.2",
     "miniflare": "5.20261217.1",
     "playwright": "1.66.1"
