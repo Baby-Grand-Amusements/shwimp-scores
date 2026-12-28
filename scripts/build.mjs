@@ -1,4 +1,4 @@
-// Builds dist/: the library as a plain script and a module, a demo version, and the Worker.
+// Builds dist/: the library as a plain script and a module, and a demo version. The deploy builds the Worker.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
@@ -30,15 +30,12 @@ export const buildLibrary = ({ format, dev = false }) =>
     format, banner, target: 'es2020', minify: true, plugins: [boardList(dev)]
   })
 
-export const buildWorker = () => bundle({ entryPoints: [path('service/src/worker.js')], format: 'esm', target: 'es2022' })
-
 async function main() {
   mkdirSync(path('dist'), { recursive: true })
   const files = {
     'shwimp-scores.js': await buildLibrary({ format: 'iife' }),
     'shwimp-scores.mjs': await buildLibrary({ format: 'esm' }),
-    'shwimp-scores.dev.js': await buildLibrary({ format: 'iife', dev: true }),
-    'worker.js': await buildWorker()
+    'shwimp-scores.dev.js': await buildLibrary({ format: 'iife', dev: true })
   }
   for (const [name, contents] of Object.entries(files)) {
     writeFileSync(path(`dist/${name}`), contents)

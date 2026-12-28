@@ -1,10 +1,12 @@
 # shwimp-scores
 
-Shared public scoreboards for small browser games: a browser library, two restylable components, and a Cloudflare service. Players choose a name if they want one. There are no accounts.
+Shared public scoreboards for five small browser games: their browser library, two restylable components, and the settings of the service behind them. Players choose a name if they want one. There are no accounts.
+
+**For scoreboards in your own games, use [Scorecade](https://github.com/dills122/scorecade)**, which grew out of this repository. The service here runs on it, with [`@scorecade/cloudflare`](https://github.com/dills122/scorecade/tree/main/packages/cloudflare).
 
 **Status: the service has been live at `https://scores.shwimp.dev` since 2026-12-27.** Midnight Zoomies, Snow Taxi, Pulse Drive, Midnight Bakery and Moving Company use it on their live pages.
 
-**It isn't on npm yet, and it only knows the games in this repository.** The live service refuses every other site. To use it for your own games today, see [Run your own](#run-your-own).
+It only knows the games in this repository, and refuses every other site.
 
 The [design](docs/superpowers/specs/2026-12-27-scoreboards-design.md) explains why things are the way they are.
 
@@ -20,7 +22,7 @@ npm run dev
 Open <http://127.0.0.1:8788>. The page posts to a service on port 8787 with its own local database.
 
 ```bash
-npm test              # rules, storage, service, library, commands
+npm test              # settings, service, library, deploy guard
 npm run test:browser  # the components in a real browser
 npm run build         # dist/
 ```
@@ -59,18 +61,16 @@ If a game's scoring changes, raise the board's `season` to start it afresh.
 
 `finish` always resolves, to `posted`, `needs-handle`, `local` or `refused`. Nothing in the library throws because of the network. Games that draw their own board on a canvas can use `scores.watch(board, { period }, draw)`, `scores.best(board)` and `scores.format(board, value)`.
 
-## Run your own
-
-You need a Cloudflare account and a domain on it. The free plan is enough for small games. In your copy, change:
+## The service
 
 | What | Where |
 |---|---|
-| Your boards | `boards/` |
-| The sites your games are on | `ORIGINS` in `service/src/app.js` |
-| The service's address | `url` in `sdk/src/client.js`, `hostname` in `infra/main.tf`, and `LIVE`, `BOARD` and `ORIGIN` in `scripts/ops.mjs` |
-| Names nobody may take, such as yours | `OFFICIAL` in `service/src/handle.js` |
+| The boards and their limits | `boards/` |
+| The sites the games are on, and names nobody may take | `scores.config.js` |
+| The address and everything on Cloudflare | `infra/main.tf` |
+| The service itself | `@scorecade/cloudflare` and `@scorecade/service`. They aren't on npm yet, so `vendor/` has packed copies, made with `pnpm pack` in Scorecade |
 
-Then follow [infra/README.md](infra/README.md) to deploy it.
+[infra/README.md](infra/README.md) says how to deploy it.
 
 ## Style it
 
@@ -97,10 +97,10 @@ Scores are worked out in the player's browser, so a determined person can fake o
 
 ## Moderate
 
-These use the live database and need `.env`, OpenTofu and the state file (see [infra/README.md](infra/README.md)). Add `--local` for the one behind `npm run dev`.
+These use the live database and need `.env`, OpenTofu and the state file (see [infra/README.md](infra/README.md)). For the scores of `npm run dev`, use `npm run mod:local` instead.
 
 ```bash
-npm run mod -- top midnight-zoomies cart-attack
+npm run mod top midnight-zoomies cart-attack
 ```
 
 | Command | Effect |
@@ -111,6 +111,7 @@ npm run mod -- top midnight-zoomies cart-attack
 | `hide <run id>` | Takes one run off every board and brings back the player's best before it |
 | `rename <player id> <handle>` | Gives a player another handle |
 | `block <player id>`, `unblock <player id>` | Hides or restores a player and everything they post |
+| `delete <player id>` | Deletes a player and everything stored about them, for good |
 
 Anything that changes data shows what it will affect and asks first. Boards catch up within a minute.
 
