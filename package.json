@@ -1,7 +1,7 @@
 {
   "name": "shwimp-scores",
   "version": "0.1.0",
-  "description": "Shared public scoreboards for small browser games: a browser library, two restylable components and a Cloudflare service.",
+  "description": "Shared public scoreboards for small browser games: a browser library, two restylable components and the live service behind them.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -31,19 +31,19 @@
     "test:browser": "node --test test/browser/*.test.js",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
-    "mod": "node scripts/mod.mjs",
+    "mod": "scorecade-cloudflare mod",
+    "mod:local": "cd demo && scorecade-cloudflare mod local",
     "prepack": "npm run build",
-    "plan": "node scripts/ops.mjs plan",
-    "apply": "node scripts/ops.mjs apply",
-    "migrate": "node scripts/ops.mjs migrate",
-    "deploy": "node scripts/ops.mjs deploy",
-    "smoke": "node scripts/ops.mjs smoke"
+    "plan": "scorecade-cloudflare plan",
+    "predeploy": "node scripts/ready.mjs && npm test",
+    "deploy": "scorecade-cloudflare deploy",
+    "check": "scorecade-cloudflare check"
   },
   "devDependencies": {
+    "@scorecade/cloudflare": "file:vendor/scorecade-cloudflare-0.1.0.tgz",
+    "@scorecade/service": "file:vendor/scorecade-service-0.1.0.tgz",
     "esbuild": "0.28.2",
     "miniflare": "5.20261217.1",
-    "obscenity": "0.4.6",
-    "playwright": "1.66.1",
-    "wrangler": "4.177.0"
+    "playwright": "1.66.1"
   }
 }
