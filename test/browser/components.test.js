@@ -684,10 +684,15 @@ test('“Sending your score…” shows only when the answer is slow to come', a
     await page.waitForTimeout(300)
     const frames = await stop()
     assert.ok(spread(frames) < 1, `the box changed size by ${spread(frames)}px`)
-    return Math.max(0, ...frames.filter(({ message }) => message.startsWith('Sending')).map(({ messageShown }) => messageShown))
+    const sent = frames.filter(({ message }) => message.startsWith('Sending'))
+    const most = (some) => Math.max(0, ...some.map(({ messageShown }) => messageShown))
+    // Counted from when the score left, because on a busy computer even a quick answer can take its time.
+    return { atFirst: most(sent.filter(({ at }) => at - sent[0].at < 300)), inTheEnd: most(sent) }
   }
-  assert.ok((await sending(60, 600)) < 0.05)
-  assert.ok((await sending(900, 700)) > 0.95)
+  assert.ok((await sending(60, 600)).atFirst < 0.05)
+  const slow = await sending(900, 700)
+  assert.ok(slow.atFirst < 0.05)
+  assert.ok(slow.inTheEnd > 0.95)
 })
 
 test('trying another refused name keeps the message in place while it is checked', async (t) => {

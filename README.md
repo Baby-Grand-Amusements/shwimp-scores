@@ -68,7 +68,7 @@ If a game's scoring changes, raise the board's `season` to start it afresh.
 | The boards and their limits | `boards/` |
 | The sites the games are on, and names nobody may take | `scores.config.js` |
 | The address and everything on Cloudflare | `infra/main.tf` |
-| The service itself | `@scorecade/cloudflare` and `@scorecade/service`. They aren't on npm yet, so `vendor/` has packed copies, made with `pnpm pack` in Scorecade |
+| The service itself | [`@scorecade/cloudflare`](https://www.npmjs.com/package/@scorecade/cloudflare) and [`@scorecade/service`](https://www.npmjs.com/package/@scorecade/service) from npm, always the same exact version of both |
 
 [infra/README.md](infra/README.md) says how to deploy it.
 
