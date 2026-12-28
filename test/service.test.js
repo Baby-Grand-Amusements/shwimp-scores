@@ -9,14 +9,15 @@ import live from '../scores.config.js'
 import { LIMITS, startService } from './helpers/service.js'
 
 const HOME = 'https://dills122.github.io'
+const ANN = 'a'.repeat(32)
 
 async function start(t, options) {
   const service = await startService(options)
   t.after(service.close)
-  const call = async (method, path, { body, player, origin = HOME } = {}) => {
+  const call = async (method, path, { body, player, origin = HOME, address = '203.0.113.5' } = {}) => {
     const response = await fetch(service.url + path, {
       method, body: body && JSON.stringify(body),
-      headers: { ...(origin && { origin }), 'cf-connecting-ip': '203.0.113.5', ...(player && { authorization: `Player ${player.repeat(32)}` }) }
+      headers: { ...(origin && { origin }), 'cf-connecting-ip': address, ...(player && { authorization: `Player ${player}` }) }
     })
     const text = await response.text()
     return { status: response.status, body: text ? JSON.parse(text) : null }
@@ -45,14 +46,53 @@ test('the demo boards are only on this computer', async (t) => {
 
 test('a run in a live game reaches its board', async (t) => {
   const { call, advance } = await start(t, { dev: false })
-  assert.equal((await call('PUT', '/v1/player', { player: 'a', body: { handle: 'Ann' } })).status, 200)
+  assert.equal((await call('PUT', '/v1/player', { player: ANN, body: { handle: 'Ann' } })).status, 200)
   const { ticket } = (await call('POST', '/v1/runs', { body: { game: 'midnight-zoomies' } })).body
-  const post = () => call('POST', '/v1/scores', { player: 'a', body: { ticket, scores: { classic: 12_300 } } })
+  const post = () => call('POST', '/v1/scores', { player: ANN, body: { ticket, scores: { classic: 12_300 } } })
   assert.equal((await post()).status, 422, 'too soon')
   await advance(61_000)
   assert.deepEqual((await post()).body, { boards: { classic: { today: 1, week: 1, all: 1, newBest: true } } })
   const { rows } = (await call('GET', '/v1/boards/midnight-zoomies/classic')).body
   assert.deepEqual(rows.map(({ rank, handle, value }) => [rank, handle, value]), [[1, 'Ann', 12_300]])
+})
+
+// Refusing a real score is worse than accepting a fake one, so these are the most and least that each game
+// was seen to give, by bots that play better or worse than anyone.
+test('every score a game can really give is saved', async (t) => {
+  const { call, advance } = await start(t, { dev: false })
+  let players = 0
+  async function post(game, scores, seconds) {
+    const player = (++players).toString(16).padStart(2, '0')
+    const visitor = { player: player.repeat(16), address: `198.51.100.${players}` }
+    assert.equal((await call('PUT', '/v1/player', { ...visitor, body: { handle: `Player ${players}` } })).status, 200)
+    const { ticket } = (await call('POST', '/v1/runs', { ...visitor, body: { game } })).body
+    await advance(seconds * 1000)
+    return (await call('POST', '/v1/scores', { ...visitor, body: { ticket, scores } })).status
+  }
+  const saved = async (...run) => assert.equal(await post(...run), 200, JSON.stringify(run))
+  const refused = async (...run) => assert.equal(await post(...run), 422, JSON.stringify(run))
+
+  // The fastest ride, and one of just under a day, when its ticket ends.
+  await saved('shwimps-snow-taxi', { time: 6_350, coins: 2_196 }, 6.35)
+  await saved('shwimps-snow-taxi', { time: 86_000_000, coins: 300 }, 86_000)
+
+  // Every treat on a royal or double tray, all the yarn, every jam jumped and the full speed bonus.
+  await saved('shwimps-midnight-bakery', { cozy: 2_825 }, 6)
+  await saved('shwimps-midnight-bakery', { rush: 3_550 }, 8)
+  await saved('shwimps-midnight-bakery', { cozy: 780 }, 7_200)
+  await refused('shwimps-midnight-bakery', { cozy: 60_000 }, 60)
+
+  // The longer a run, the faster it scores. From 1 minute to 5 hours, with half as much again to spare.
+  for (const [minutes, score] of [[1, 261_780], [10, 5_625_680], [40, 42_434_780], [150, 648_464_400], [300, 2_203_966_844]])
+    await saved('pulse-drive', { score: score * 1.5 }, minutes * 60)
+  await saved('pulse-drive', { score: 65 }, 7) // one kill, then hit three times
+  await refused('pulse-drive', { score: 100_000_000 }, 60)
+
+  // Nothing broken in no time, and everything broken with every window.
+  const invoices = { bungalow: [820, -845], loft: [1_280, -700], estate: [1_615, -480], arcade: [1_445, -565], observatory: [1_900, -420] }
+  for (const [job, totals] of Object.entries(invoices))
+    for (const total of totals) await saved('shwimps-moving-company', { [job]: total }, 9)
+  await refused('shwimps-moving-company', { loft: 10_000 }, 60)
 })
 
 test('only the games’ own sites and copies opened from disk are let in', async (t) => {
@@ -65,7 +105,7 @@ test('only the games’ own sites and copies opened from disk are let in', async
 test('nobody can take the owner’s names', async (t) => {
   const { call } = await start(t, { dev: false })
   for (const handle of ['dills122', 'Dills_122', 'shwimpdev', 'The Shwimp Dev', 'ShwimpOfficial', 'admin'])
-    assert.equal((await call('PUT', '/v1/player', { player: 'b', body: { handle } })).status, 422, handle)
+    assert.equal((await call('PUT', '/v1/player', { player: 'b'.repeat(32), body: { handle } })).status, 422, handle)
 })
 
 test('OpenTofu gives the service the limits it is made for', () => {
