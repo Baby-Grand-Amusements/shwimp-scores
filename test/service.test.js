@@ -93,6 +93,29 @@ test('every score a game can really give is saved', async (t) => {
   for (const [job, totals] of Object.entries(invoices))
     for (const total of totals) await saved('shwimps-moving-company', { [job]: total }, 9)
   await refused('shwimps-moving-company', { loft: 10_000 }, 60)
+
+  // The ferry leaves after 90 seconds. At full tilt from kerb to ferry it would take 38, and nothing goes that fast.
+  await saved('dills122-six-feet-downhill', { 'daisy-hill': 38_060 }, 38.06)
+  await saved('dills122-six-feet-downhill', { 'first-light': 90_000 }, 93)
+  await refused('dills122-six-feet-downhill', { 'daisy-hill': 30_000 }, 60)
+  await refused('dills122-six-feet-downhill', { 'daisy-hill': 91_000 }, 120)
+
+  // A whale may take all day over a hunt, but not less time than the hunt has gone on.
+  await saved('dills122-thar-she-blows-back', { 'first-blood': 4_000 }, 5)
+  await saved('dills122-thar-she-blows-back', { 'the-last-whaler-black-tide': 80_000_000 }, 80_001)
+  await refused('dills122-thar-she-blows-back', { 'first-blood': 90_000 }, 30)
+
+  // A season can go on another day, so its last market may be all there is to see of it. Every order in every
+  // market with a bee and an exhibit would make 863, which no hand of flowers can do.
+  await saved('dills122-snip-shop', { season: 0 }, 1)
+  await saved('dills122-snip-shop', { season: 863 }, 1)
+  await refused('dills122-snip-shop', { season: 5_000 }, 600)
+
+  // The game runs 1/64 faster for every error blocked, and an error is at least 4 steps behind the last one.
+  await saved('dills122-core-dump', { blocked: 1 }, 2)
+  await saved('dills122-core-dump', { blocked: 255 }, 41)
+  await refused('dills122-core-dump', { blocked: 256 }, 600)
+  await refused('dills122-core-dump', { blocked: 200 }, 5)
 })
 
 test('only the games’ own sites and copies opened from disk are let in', async (t) => {
