@@ -1,12 +1,10 @@
 # shwimp-scores
 
-Shared public scoreboards for fifteen small browser games: the boards and their limits, the settings of the service behind them, and the library and components that four of the games still use. Players choose a name if they want one. There are no accounts.
+Shared public scoreboards for nineteen small browser games: the boards and their limits, the settings of the service behind them, and the library and components that four of the games still use. Players choose a name if they want one. There are no accounts.
 
 **For scoreboards in your own games, use [Scorecade](https://github.com/dills122/scorecade)**, which grew out of this repository. The service here runs on it, with [`@scorecade/cloudflare`](https://github.com/dills122/scorecade/tree/main/packages/cloudflare).
 
-**Status: the service has been live at `https://scores.shwimp.dev` since 2026-12-27.** Midnight Zoomies, Snow Taxi, Pulse Drive, Midnight Bakery and Moving Company use it on their live pages.
-
-The boards for ten more are here as well: the six games of the [Shwimp for Mayor jam](https://github.com/dills122/shwimp-for-mayor-game-jam) that keep score, The Ninth Life, Slack Water, The Great Indoors, and Orbit Pop in the Violet Computer Lab.
+**Status: the service has been live at `https://scores.shwimp.dev` since 2026-12-27.** Its boards are all on the [High scores page](https://dills122.github.io/shwimpcade/high-scores/) of Shwimpcade, where the games are too.
 
 It only knows the games in this repository, and refuses every other site.
 
