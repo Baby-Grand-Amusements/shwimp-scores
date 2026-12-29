@@ -29,6 +29,12 @@ test('the plain script is at most 12 KB gzipped', () => {
   assert.ok(size <= 12_288, `${size} bytes`)
 })
 
+test('the library has only the boards of the games that still use it', () => {
+  const known = (game, board) => load(plain).create({ game }).info(board) !== null
+  assert.ok(known('midnight-zoomies', 'classic') && known('shwimps-midnight-bakery', 'cozy') && known('shwimps-moving-company', 'loft') && known('shwimps-snow-taxi', 'time'))
+  assert.ok(!known('pulse-drive', 'score'))
+})
+
 test('both library builds start with the version and license', async () => {
   for (const script of [plain, await buildLibrary({ format: 'esm' })])
     assert.match(script.slice(0, 200), /^\/\*! shwimp-scores \d+\.\d+\.\d+.*MIT/)

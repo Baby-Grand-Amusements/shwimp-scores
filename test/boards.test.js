@@ -46,3 +46,13 @@ test('only the demo boards are marked for development', () => {
   for (const [game, boards] of Object.entries(games))
     for (const board of boards) assert.equal(board.dev === true, game === 'demo', `${game}/${board.id}`)
 })
+
+test('every crossing and every hunt has a board of its own', () => {
+  const ids = (game) => games[game].map((board) => board.id)
+  assert.equal(ids('dills122-six-feet-downhill').length, 27)
+  for (const id of ['daisy-hill', 'daisy-hill-night', 'the-last-mile-night', 'sunrise-garden', 'first-light'])
+    assert.ok(ids('dills122-six-feet-downhill').includes(id), id)
+  assert.equal(ids('dills122-thar-she-blows-back').length, 24)
+  for (const id of ['first-blood', 'pilots-end', 'the-last-whaler-black-tide'])
+    assert.ok(ids('dills122-thar-she-blows-back').includes(id), id)
+})
