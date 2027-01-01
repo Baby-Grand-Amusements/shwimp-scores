@@ -6,10 +6,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dills122/shwimp-scores.git"
+    "url": "git+https://github.com/Baby-Grand-Amusements/shwimp-scores.git"
   },
-  "homepage": "https://github.com/dills122/shwimp-scores#readme",
-  "bugs": "https://github.com/dills122/shwimp-scores/issues",
+  "homepage": "https://github.com/Baby-Grand-Amusements/shwimp-scores#readme",
+  "bugs": "https://github.com/Baby-Grand-Amusements/shwimp-scores/issues",
   "keywords": [
     "leaderboard",
     "highscore",

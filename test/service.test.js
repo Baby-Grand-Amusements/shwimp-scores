@@ -8,7 +8,7 @@ import demo from '../demo/scores.config.js'
 import live from '../scores.config.js'
 import { LIMITS, startService } from './helpers/service.js'
 
-const HOME = 'https://dills122.github.io'
+const HOME = 'https://baby-grand-amusements.github.io'
 const ANN = 'a'.repeat(32)
 
 async function start(t, options) {
@@ -121,7 +121,7 @@ test('every score a game can really give is saved', async (t) => {
 test('only the games’ own sites and copies opened from disk are let in', async (t) => {
   const { call } = await start(t, { dev: false })
   const statuses = async (...origins) => Promise.all(origins.map(async (origin) => (await call('GET', '/v1/boards/pulse-drive/score', { origin })).status))
-  assert.deepEqual(await statuses(HOME, 'https://shwimp.dev', 'null'), [200, 200, 200])
+  assert.deepEqual(await statuses(HOME, 'https://dills122.github.io', 'https://shwimp.dev', 'null'), [200, 200, 200, 200])
   assert.deepEqual(await statuses('https://evil.test', 'https://sub.shwimp.dev', 'http://shwimp.dev', 'http://localhost:8788'), [403, 403, 403, 403])
 })
 

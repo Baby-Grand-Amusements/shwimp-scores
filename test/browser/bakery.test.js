@@ -8,7 +8,7 @@ import { addRivals, assertOneLook, film, filmed, fits } from '../helpers/panel.j
 
 const file = process.env.BAKERY && resolve(process.env.BAKERY)
 const test = (name, run) => every(name, { skip: !file && 'BAKERY is not set to a built game' }, run)
-const HOME = 'https://dills122.github.io/shwimps-midnight-bakery/'
+const HOME = 'https://baby-grand-amusements.github.io/shwimps-midnight-bakery/'
 const PARTS = { backdrop: '#panel', paper: '.paper', result: '#card', button: '#again' }
 const EVERYTHING = 'backdrop paper result button entry board'
 

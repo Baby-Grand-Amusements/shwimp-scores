@@ -8,7 +8,7 @@ import { assertOneLook, film, filmed, periodKeys } from '../helpers/panel.js'
 
 const file = process.env.ZOOMIES && resolve(process.env.ZOOMIES)
 const test = (name, run) => every(name, { skip: !file && 'ZOOMIES is not set to a built game' }, run)
-const HOME = 'https://dills122.github.io/midnight-zoomies/'
+const HOME = 'https://baby-grand-amusements.github.io/midnight-zoomies/'
 const PARTS = { backdrop: '#screen', sheet: '#sheet', result: '#content', button: '#actions button' }
 const EVERYTHING = 'backdrop sheet result button entry board'
 

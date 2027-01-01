@@ -4,7 +4,7 @@ import { forService } from './boards/service.js'
 
 /** @type {import('@scorecade/cloudflare').ServiceConfig} */
 export default {
-  sites: ['https://dills122.github.io', 'https://shwimp.dev'],
+  sites: ['https://baby-grand-amusements.github.io', 'https://dills122.github.io', 'https://shwimp.dev'],
   // The games can be downloaded and opened from disk.
   offlineCopies: true,
   reservedNames: ['dills122', 'shwimpdev', 'shwimpofficial'],

@@ -9,8 +9,8 @@ import { periodKeys } from '../helpers/panel.js'
 const built = (name) => process.env[name] && resolve(process.env[name])
 const [file, zoomies] = [built('TAXI'), built('ZOOMIES')]
 const test = (name, run) => every(name, { skip: !file && 'TAXI is not set to a built game' }, run)
-const HOME = 'https://dills122.github.io/shwimps-snow-taxi/'
-const ZOOMIES_HOME = 'https://dills122.github.io/midnight-zoomies/'
+const HOME = 'https://baby-grand-amusements.github.io/shwimps-snow-taxi/'
+const ZOOMIES_HOME = 'https://baby-grand-amusements.github.io/midnight-zoomies/'
 
 let browser
 before(async () => {

@@ -10,7 +10,7 @@ import { addRivals, assertOneLook, film, filmed, fits } from '../helpers/panel.j
 
 const built = process.env.PULSE && resolve(process.env.PULSE)
 const test = (name, run) => every(name, { skip: !built && 'PULSE is not set to a built game' }, run)
-const HOME = 'https://dills122.github.io/pulse-drive/'
+const HOME = 'https://baby-grand-amusements.github.io/pulse-drive/'
 const PARTS = { panel: '#panel', result: '#card', button: '#accept' }
 const EVERYTHING = 'panel result button entry board'
 

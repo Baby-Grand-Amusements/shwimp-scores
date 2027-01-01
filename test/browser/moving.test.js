@@ -8,7 +8,7 @@ import { addRivals, assertOneLook, film, filmed, fits } from '../helpers/panel.j
 
 const file = process.env.MOVING && resolve(process.env.MOVING)
 const test = (name, run) => every(name, { skip: !file && 'MOVING is not set to a built game' }, run)
-const HOME = 'https://dills122.github.io/shwimps-moving-company/'
+const HOME = 'https://baby-grand-amusements.github.io/shwimps-moving-company/'
 const PARTS = { backdrop: '#overlay', paper: '#paper', result: '#card', button: '[data-act=next]' }
 const EVERYTHING = 'backdrop paper result button entry board'
 
